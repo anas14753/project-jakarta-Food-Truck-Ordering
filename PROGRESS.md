@@ -1,8 +1,8 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 1 (skeleton) on branch `step-1-skeleton` (awaiting manual WildFly deployment / HTTP 200 verification)
-- **Next Step:** Step 2 (entities and seed data) — waiting for student to verify WildFly deployment (if needed) and type `next`.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), and Step 2 (entities, repositories, `import.sql`, and H2 integration tests) on branch `step-2-entities`.
+- **Next Step:** Step 3 (public menu) — waiting for student review, merge, and `next`.
 
 ## Step History
 - **Step 0 (check and design):**
@@ -11,7 +11,10 @@
   - Created `docs/design-note.md` with all 7 required parts; reviewed by student.
   - Initialized Git repository on `main`, added `.gitignore`, and committed Step 0 (`step 0: design note`).
 - **Step 1 (skeleton):**
-  - Created branch `step-1-skeleton` from `main`.
-  - Added `pom.xml` (Jakarta EE 11 API in `provided` scope, JUnit 5/Mockito/H2 in `test` scope, `dev` H2 and `prod` PostgreSQL profiles with resource filtering), `package-info.java` markers (`entity`, `repository`, `service`, `api`), `HomeServlet`, `persistence.xml`, `beans.xml`, `web.xml`, `WEB-INF/views/home.jsp` (JSTL/EL, no scriptlets), and `HomeServletTest`.
-  - Ran `mvn clean package`: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`, produced `target/foodtruck.war`.
-  - WildFly deployment / HTTP 200 check not run locally (WildFly installation not present on disk); manual deployment commands provided.
+  - Created branch `step-1-skeleton`, built Maven WAR skeleton (`pom.xml`, `persistence.xml`, `beans.xml`, `web.xml`, `HomeServlet`, `WEB-INF/views/home.jsp`, `HomeServletTest`), merged via PR #1 into `main` (`f0bb5a5`).
+  - Verified `mvn clean package` on `main`: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+- **Step 2 (entities and seed data):**
+  - Created branch `step-2-entities` from `main`.
+  - Added entities & enums (`Role`, `OrderStatus`, `User`, `Category`, `MenuItem`, `Order` with `@Version`, `OrderItem` snapshot copy of `itemName`/`unitPrice`), repositories (`UserRepository`, `CategoryRepository`, `MenuItemRepository`, `OrderRepository`) using named-parameter JPQL only, `src/main/resources/import.sql` (3 categories, 8 menu items including 1 unavailable, identity restarted at 100), and test-only H2/Hibernate 7.4/Yasson integration test setup (`PersistenceIntegrationTest`).
+  - Verified `mvn clean package`: `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Verified `target/foodtruck.war` contains no test-only JARs.
+  - WildFly deployment test not run locally (WildFly installation not present on disk).

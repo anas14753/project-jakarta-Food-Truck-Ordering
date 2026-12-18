@@ -1,0 +1,49 @@
+package com.foodtruck.repository;
+
+import com.foodtruck.entity.Order;
+import com.foodtruck.entity.OrderStatus;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import java.util.Collection;
+import java.util.List;
+
+@ApplicationScoped
+public class OrderRepository {
+
+    @PersistenceContext(unitName = "foodtruckPU")
+    private EntityManager em;
+
+    void setEntityManager(EntityManager em) {
+        this.em = em;
+    }
+
+    public Order findById(Long id) {
+        return em.find(Order.class, id);
+    }
+
+    public Order findByPickupNumber(String pickupNumber) {
+        return em.createQuery(
+                        "SELECT o FROM Order o WHERE o.pickupNumber = :pickupNumber",
+                        Order.class)
+                .setParameter("pickupNumber", pickupNumber)
+                .getResultList().stream().findFirst().orElse(null);
+    }
+
+    public List<Order> findByStatusesOldestFirst(Collection<OrderStatus> statuses) {
+        return em.createQuery(
+                        "SELECT o FROM Order o WHERE o.status IN :statuses ORDER BY o.createdAt ASC",
+                        Order.class)
+                .setParameter("statuses", statuses)
+                .getResultList();
+    }
+
+    public Order save(Order order) {
+        if (order.getId() == null) {
+            em.persist(order);
+            return order;
+        }
+        return em.merge(order);
+    }
+}

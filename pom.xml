@@ -19,6 +19,8 @@
         <junit.version>5.11.4</junit.version>
         <mockito.version>5.14.2</mockito.version>
         <h2.version>2.3.232</h2.version>
+        <hibernate.version>7.4.18.Final</hibernate.version>
+        <yasson.version>3.0.5</yasson.version>
     </properties>
 
     <dependencies>
@@ -53,6 +55,24 @@
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <version>${h2.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test-only JPA provider so integration tests can boot a RESOURCE_LOCAL
+             persistence unit. WildFly supplies Hibernate at runtime, so it is
+             deliberately NOT packaged in the WAR. -->
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>${hibernate.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- JSON-B provider needed only because Hibernate 7 initializes its JSON
+             format mapper at startup; already supplied by WildFly at runtime. -->
+        <dependency>
+            <groupId>org.eclipse</groupId>
+            <artifactId>yasson</artifactId>
+            <version>${yasson.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

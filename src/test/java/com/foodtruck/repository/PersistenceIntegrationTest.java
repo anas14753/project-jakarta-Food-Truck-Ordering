@@ -1,0 +1,200 @@
+package com.foodtruck.repository;
+
+import com.foodtruck.entity.Category;
+import com.foodtruck.entity.MenuItem;
+import com.foodtruck.entity.Order;
+import com.foodtruck.entity.OrderItem;
+import com.foodtruck.entity.OrderStatus;
+import com.foodtruck.entity.Role;
+import com.foodtruck.entity.User;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Persistence;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Integration tests against a real in-memory H2 database. Each test gets a
+ * fresh database so seed data and inserted rows cannot leak between tests.
+ */
+class PersistenceIntegrationTest {
+
+    private static final AtomicInteger DB_COUNTER = new AtomicInteger();
+
+    private EntityManagerFactory emf;
+    private EntityManager em;
+
+    private UserRepository users;
+    private CategoryRepository categories;
+    private MenuItemRepository menuItems;
+    private OrderRepository orders;
+
+    @BeforeEach
+    void setUp() {
+        String url = "jdbc:h2:mem:foodtruck_test_" + DB_COUNTER.incrementAndGet() + ";DB_CLOSE_DELAY=-1";
+        emf = Persistence.createEntityManagerFactory("foodtruckTestPU",
+                Map.of("jakarta.persistence.jdbc.url", url));
+        em = emf.createEntityManager();
+
+        users = new UserRepository();
+        users.setEntityManager(em);
+        categories = new CategoryRepository();
+        categories.setEntityManager(em);
+        menuItems = new MenuItemRepository();
+        menuItems.setEntityManager(em);
+        orders = new OrderRepository();
+        orders.setEntityManager(em);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (em != null && em.isOpen()) {
+            em.close();
+        }
+        if (emf != null && emf.isOpen()) {
+            emf.close();
+        }
+    }
+
+    private void inTransaction(Runnable action) {
+        em.getTransaction().begin();
+        try {
+            action.run();
+            em.getTransaction().commit();
+        } catch (RuntimeException e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw e;
+        }
+    }
+
+    @Test
+    void importSqlSeedsThreeCategoriesAndEightMenuItems() {
+        List<Category> all = categories.findAllOrdered();
+        assertEquals(3, all.size());
+        assertEquals(List.of("Burgers", "Sides", "Drinks"),
+                all.stream().map(Category::getName).toList());
+
+        List<MenuItem> items = menuItems.findAllWithCategory();
+        assertEquals(8, items.size());
+        assertTrue(items.stream().anyMatch(item -> !item.isAvailable()));
+        assertTrue(items.stream().allMatch(item -> item.getCategory() != null));
+
+        Long burgersId = categories.findByName("Burgers").getId();
+        assertEquals(3, menuItems.findByCategoryId(burgersId).size());
+        assertEquals(7, menuItems.findAvailable().size());
+    }
+
+    @Test
+    void newCategoryAndMenuItemGetIdsAtLeastOneHundred() {
+        Category desserts = new Category();
+        desserts.setName("Desserts");
+        desserts.setDisplayOrder(4);
+        inTransaction(() -> categories.save(desserts));
+
+        assertNotNull(desserts.getId());
+        assertTrue(desserts.getId() >= 100);
+
+        MenuItem brownie = new MenuItem();
+        brownie.setCategory(desserts);
+        brownie.setName("Brownie");
+        brownie.setDescription("Chocolate brownie");
+        brownie.setPrice(new BigDecimal("3.75"));
+        brownie.setAvailable(true);
+        inTransaction(() -> menuItems.save(brownie));
+
+        assertNotNull(brownie.getId());
+        assertTrue(brownie.getId() >= 100);
+        assertNotNull(categories.findByName("Desserts"));
+    }
+
+    @Test
+    void orderItemKeepsSnapshotWhenMenuItemIsRenamedAndRepriced() {
+        MenuItem burger = menuItems.findById(1L);
+        String originalName = burger.getName();
+        BigDecimal originalPrice = burger.getPrice();
+
+        Order order = new Order();
+        order.setPickupNumber("P-1001");
+        order.setCustomerName("Alice");
+        order.setStatus(OrderStatus.RECEIVED);
+        OrderItem item = new OrderItem(burger, 2);
+        order.addItem(item);
+        order.setTotalAmount(item.getLineTotal());
+        inTransaction(() -> orders.save(order));
+
+        assertNotNull(order.getId());
+
+        inTransaction(() -> {
+            MenuItem managed = menuItems.findById(1L);
+            managed.setName("Renamed Burger");
+            managed.setPrice(new BigDecimal("99.99"));
+        });
+
+        em.clear();
+        Order reloaded = orders.findByPickupNumber("P-1001");
+        assertNotNull(reloaded);
+        OrderItem stored = reloaded.getItems().get(0);
+        assertEquals(originalName, stored.getItemName());
+        assertEquals(0, originalPrice.compareTo(stored.getUnitPrice()));
+        assertEquals(0, originalPrice.multiply(BigDecimal.valueOf(2)).compareTo(stored.getLineTotal()));
+        assertEquals("Renamed Burger", menuItems.findById(1L).getName());
+    }
+
+    @Test
+    void orderVersionStartsAtZeroAndIncrementsOnUpdate() {
+        MenuItem fries = menuItems.findById(4L);
+        Order order = new Order();
+        order.setPickupNumber("P-2002");
+        order.setCustomerName("Bob");
+        order.setStatus(OrderStatus.RECEIVED);
+        OrderItem item = new OrderItem(fries, 1);
+        order.addItem(item);
+        order.setTotalAmount(item.getLineTotal());
+        inTransaction(() -> orders.save(order));
+
+        assertEquals(0L, order.getVersion());
+
+        Long orderId = order.getId();
+        inTransaction(() -> orders.findById(orderId).setStatus(OrderStatus.PREPARING));
+
+        em.clear();
+        Order reloaded = orders.findById(orderId);
+        assertEquals(1L, reloaded.getVersion());
+        assertEquals(OrderStatus.PREPARING, reloaded.getStatus());
+    }
+
+    @Test
+    void userPersistsAndIsFoundByUsernameWithStringRole() {
+        User user = new User();
+        user.setUsername("chef");
+        user.setPasswordHash("hashed-password");
+        user.setRole(Role.KITCHEN);
+        inTransaction(() -> users.save(user));
+
+        assertNotNull(user.getId());
+        em.clear();
+
+        User found = users.findByUsername("chef");
+        assertNotNull(found);
+        assertEquals(Role.KITCHEN, found.getRole());
+
+        Object storedRole = em.createNativeQuery("SELECT role FROM users WHERE username = :username")
+                .setParameter("username", "chef")
+                .getSingleResult();
+        assertEquals("KITCHEN", storedRole);
+        assertFalse(found.getCreatedAt() == null);
+    }
+}
