@@ -6,20 +6,27 @@ import com.foodtruck.entity.OrderItem;
 import com.foodtruck.entity.OrderStatus;
 import com.foodtruck.repository.MenuItemRepository;
 import com.foodtruck.repository.OrderRepository;
+import jakarta.ejb.ApplicationException;
+import jakarta.enterprise.event.Event;
+import jakarta.persistence.OptimisticLockException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,12 +44,16 @@ class OrderServiceTest {
     @Mock
     private PickupNumberGenerator pickupNumberGenerator;
 
+    @Mock
+    private Event<OrderReadyEvent> readyEvents;
+
     private OrderService orderService;
     private Cart cart;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderService(orderRepository, menuItemRepository, pickupNumberGenerator);
+        orderService = new OrderService(orderRepository, menuItemRepository,
+                pickupNumberGenerator, readyEvents);
         cart = new Cart();
     }
 
@@ -173,5 +184,143 @@ class OrderServiceTest {
         when(orderRepository.findByPickupNumber("P-0004")).thenReturn(order);
 
         assertSame(order, orderService.findByPickupNumber(" p-0004 "));
+    }
+
+    private static Order order(long id, String pickupNumber, OrderStatus status, long version) {
+        Order order = new Order();
+        order.setId(id);
+        order.setPickupNumber(pickupNumber);
+        order.setStatus(status);
+        order.setVersion(version);
+        return order;
+    }
+
+    @Test
+    void changeStatusToPreparingFlushesAndDoesNotFireReadyEvent() {
+        Order order = order(5L, "P-0005", OrderStatus.RECEIVED, 0L);
+        when(orderRepository.findById(5L)).thenReturn(order);
+
+        Order result = orderService.changeStatus(5L, OrderStatus.PREPARING, 0L);
+
+        assertSame(order, result);
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
+        verify(orderRepository).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusToReadyFlushesThenFiresOneReadyEvent() {
+        Order order = order(7L, "P-0007", OrderStatus.PREPARING, 4L);
+        when(orderRepository.findById(7L)).thenReturn(order);
+
+        orderService.changeStatus(7L, OrderStatus.READY, 4L);
+
+        assertEquals(OrderStatus.READY, order.getStatus());
+        InOrder ordered = inOrder(orderRepository, readyEvents);
+        ordered.verify(orderRepository).flush();
+        ordered.verify(readyEvents).fire(new OrderReadyEvent(7L, "P-0007"));
+    }
+
+    @Test
+    void changeStatusToCollectedDoesNotFireReadyEvent() {
+        Order order = order(8L, "P-0008", OrderStatus.READY, 2L);
+        when(orderRepository.findById(8L)).thenReturn(order);
+
+        orderService.changeStatus(8L, OrderStatus.COLLECTED, 2L);
+
+        assertEquals(OrderStatus.COLLECTED, order.getStatus());
+        verify(orderRepository).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusToCancelledFromReceivedDoesNotFireReadyEvent() {
+        Order order = order(9L, "P-0009", OrderStatus.RECEIVED, 0L);
+        when(orderRepository.findById(9L)).thenReturn(order);
+
+        orderService.changeStatus(9L, OrderStatus.CANCELLED, 0L);
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        verify(orderRepository).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusRejectsStaleExpectedVersion() {
+        Order order = order(10L, "P-0010", OrderStatus.RECEIVED, 2L);
+        when(orderRepository.findById(10L)).thenReturn(order);
+
+        ConflictException error = assertThrows(ConflictException.class,
+                () -> orderService.changeStatus(10L, OrderStatus.PREPARING, 1L));
+
+        assertTrue(error.getMessage().contains("P-0010"));
+        assertTrue(error.getMessage().contains("Reload"));
+        assertEquals(OrderStatus.RECEIVED, order.getStatus());
+        verify(orderRepository, never()).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusRejectsIllegalTransitionAndLeavesStatusUnchanged() {
+        Order order = order(11L, "P-0011", OrderStatus.PREPARING, 0L);
+        when(orderRepository.findById(11L)).thenReturn(order);
+
+        ConflictException error = assertThrows(ConflictException.class,
+                () -> orderService.changeStatus(11L, OrderStatus.COLLECTED, 0L));
+
+        assertTrue(error.getMessage().contains("P-0011"));
+        assertTrue(error.getMessage().contains("PREPARING"));
+        assertTrue(error.getMessage().contains("COLLECTED"));
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
+        verify(orderRepository, never()).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusTurnsOptimisticLockFailureIntoConflictAndFiresNoEvent() {
+        Order order = order(12L, "P-0012", OrderStatus.PREPARING, 1L);
+        when(orderRepository.findById(12L)).thenReturn(order);
+        doThrow(new OptimisticLockException("simultaneous update"))
+                .when(orderRepository).flush();
+
+        ConflictException error = assertThrows(ConflictException.class,
+                () -> orderService.changeStatus(12L, OrderStatus.READY, 1L));
+
+        assertTrue(error.getMessage().contains("P-0012"));
+        assertTrue(error.getMessage().contains("Reload"));
+        assertTrue(error.getCause() instanceof OptimisticLockException);
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusRejectsUnknownOrder() {
+        when(orderRepository.findById(99L)).thenReturn(null);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> orderService.changeStatus(99L, OrderStatus.PREPARING, 0L));
+
+        assertTrue(error.getMessage().contains("99"));
+        verify(orderRepository, never()).flush();
+        verifyNoInteractions(readyEvents);
+    }
+
+    @Test
+    void changeStatusRejectsNullArguments() {
+        assertThrows(IllegalArgumentException.class,
+                () -> orderService.changeStatus(null, OrderStatus.PREPARING, 0L));
+        assertThrows(IllegalArgumentException.class,
+                () -> orderService.changeStatus(1L, null, 0L));
+        assertThrows(IllegalArgumentException.class,
+                () -> orderService.changeStatus(1L, OrderStatus.PREPARING, null));
+
+        verifyNoInteractions(orderRepository, readyEvents);
+    }
+
+    @Test
+    void conflictExceptionIsMarkedToRollBackTheTransaction() {
+        ApplicationException annotation = ConflictException.class.getAnnotation(ApplicationException.class);
+
+        assertNotNull(annotation);
+        assertTrue(annotation.rollback());
     }
 }
