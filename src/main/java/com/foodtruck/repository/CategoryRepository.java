@@ -30,8 +30,8 @@ public class CategoryRepository {
 
     public List<Category> findAllWithItemsOrdered() {
         return em.createQuery(
-                        "SELECT DISTINCT c FROM Category c LEFT JOIN FETCH c.items i "
-                                + "ORDER BY c.displayOrder ASC, c.name ASC, i.name ASC",
+                        "SELECT DISTINCT c FROM Category c LEFT JOIN FETCH c.items "
+                                + "ORDER BY c.displayOrder ASC, c.name ASC",
                         Category.class)
                 .getResultList();
     }

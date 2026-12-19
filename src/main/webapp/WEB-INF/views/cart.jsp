@@ -61,7 +61,7 @@
 
     <main>
         <c:choose>
-            <c:when test="${empty cartView or cartView.empty}">
+            <c:when test="${empty cartView.lines}">
                 <h1>Your Cart</h1>
                 <c:if test="${not empty message}">
                     <p class="message" role="status"><c:out value="${message}" /></p>
