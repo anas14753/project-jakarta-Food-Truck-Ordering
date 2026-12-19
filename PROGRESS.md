@@ -1,8 +1,10 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), and Step 3 (public menu) on branch `step-3-menu`.
-- **Next Step:** Step 4 (session cart) — waiting for student review, merge, and `next`.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), and Step 3 (public menu, committed on `step-3-menu`).
+- **Verified:** `mvn clean package` re-run on `step-3-menu` on 2026-12-19: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
+- **Blocked:** the Step 3 browser test (`/menu` shows 3 categories; the unavailable item has no add button) is not run yet — WildFly is not installed and `mvn` is not on PATH.
+- **Next Step:** student runs the manual browser check, reviews, merges, then types `next` for Step 4 (session cart).
 
 ## Step History
 - **Step 0 (check and design):**
@@ -17,7 +19,8 @@
   - Created branch `step-2-entities`, added entities (`User`, `Category`, `MenuItem`, `Order` with `@Version`, `OrderItem` snapshot), enums (`Role`, `OrderStatus`), repositories, `import.sql`, and `PersistenceIntegrationTest`, merged via PR #2 into `main` (`4b1a516`).
 - **Step 3 (public menu):**
   - Pulled `main` (`4b1a516`) and created branch `step-3-menu`.
-  - Added `CategoryRepository.findAllWithItemsOrdered()` (`JOIN FETCH`), `@Stateless MenuService`, `MenuServlet` (`GET /menu`), `WEB-INF/views/menu.jsp` (JSTL/EL only, no scriptlets, add-to-cart form only for available items), `MenuServiceTest`, `MenuServletTest`, and an eager-loading H2 integration test in `PersistenceIntegrationTest`.
+  - Added `CategoryRepository.findAllWithItemsOrdered()` (`LEFT JOIN FETCH` + `DISTINCT`), `@Stateless MenuService`, `MenuServlet` (`GET /menu`), `WEB-INF/views/menu.jsp` (JSTL/EL only, no scriptlets, add-to-cart form only for available items), `MenuServiceTest`, `MenuServletTest`, and an eager-loading H2 integration test in `PersistenceIntegrationTest`.
   - Enabled `net.bytebuddy.experimental=true` in `maven-surefire-plugin` for Java 27 + Mockito compatibility.
-  - Verified `mvn clean package`: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
-  - WildFly browser check of `/menu` not run locally (WildFly installation not present on disk).
+  - Re-verified `mvn clean package`: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - Known forward reference: the add-to-cart form posts to `/cart`, which is built in Step 4, so clicking it returns 404 until then.
+  - WildFly browser check of `/menu` still not run locally (WildFly installation not present on disk).
