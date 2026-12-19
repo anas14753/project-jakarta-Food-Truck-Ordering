@@ -98,6 +98,32 @@ class PersistenceIntegrationTest {
     }
 
     @Test
+    void findAllWithItemsOrderedEagerlyLoadsAllCategoriesAndItems() {
+        List<Category> all = categories.findAllWithItemsOrdered();
+
+        assertEquals(3, all.size());
+        assertEquals(List.of("Burgers", "Sides", "Drinks"),
+                all.stream().map(Category::getName).toList());
+        assertEquals(8, all.stream().mapToInt(category -> category.getItems().size()).sum());
+
+        em.clear();
+
+        int itemCount = 0;
+        boolean hasUnavailableVeggieBurger = false;
+        for (Category category : all) {
+            for (MenuItem item : category.getItems()) {
+                itemCount++;
+                if ("Veggie Burger".equals(item.getName())) {
+                    assertFalse(item.isAvailable());
+                    hasUnavailableVeggieBurger = true;
+                }
+            }
+        }
+        assertEquals(8, itemCount);
+        assertTrue(hasUnavailableVeggieBurger);
+    }
+
+    @Test
     void newCategoryAndMenuItemGetIdsAtLeastOneHundred() {
         Category desserts = new Category();
         desserts.setName("Desserts");

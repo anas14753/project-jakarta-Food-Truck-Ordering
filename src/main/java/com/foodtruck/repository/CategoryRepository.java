@@ -28,6 +28,14 @@ public class CategoryRepository {
                 .getResultList();
     }
 
+    public List<Category> findAllWithItemsOrdered() {
+        return em.createQuery(
+                        "SELECT DISTINCT c FROM Category c LEFT JOIN FETCH c.items i "
+                                + "ORDER BY c.displayOrder ASC, c.name ASC, i.name ASC",
+                        Category.class)
+                .getResultList();
+    }
+
     public Category findByName(String name) {
         return em.createQuery(
                         "SELECT c FROM Category c WHERE c.name = :name",
