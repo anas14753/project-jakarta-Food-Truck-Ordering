@@ -39,7 +39,9 @@ public class OrderRepository {
 
     public List<Order> findByStatusesOldestFirst(Collection<OrderStatus> statuses) {
         return em.createQuery(
-                        "SELECT o FROM Order o WHERE o.status IN :statuses ORDER BY o.createdAt ASC",
+                        "SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items "
+                                + "WHERE o.status IN :statuses "
+                                + "ORDER BY o.createdAt ASC, o.id ASC",
                         Order.class)
                 .setParameter("statuses", statuses)
                 .getResultList();
