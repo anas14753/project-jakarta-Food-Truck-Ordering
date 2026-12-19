@@ -14,6 +14,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -33,6 +34,9 @@ import java.util.Map;
 public class OrderService {
 
     public static final int MAX_CUSTOMER_NAME_LENGTH = 100;
+
+    private static final List<OrderStatus> ACTIVE_STATUSES =
+            List.of(OrderStatus.RECEIVED, OrderStatus.PREPARING, OrderStatus.READY);
 
     @Inject
     private OrderRepository orderRepository;
@@ -102,6 +106,15 @@ public class OrderService {
             return null;
         }
         return orderRepository.findByPickupNumber(normalized);
+    }
+
+    /**
+     * Active kitchen queue (RECEIVED, PREPARING, READY), oldest first.
+     * Items are fetched eagerly so the web layer can show what to cook after
+     * the service transaction ends.
+     */
+    public List<Order> findKitchenQueue() {
+        return orderRepository.findByStatusesOldestFirst(ACTIVE_STATUSES);
     }
 
     /**

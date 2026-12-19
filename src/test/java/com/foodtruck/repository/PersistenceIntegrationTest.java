@@ -12,6 +12,7 @@ import com.foodtruck.service.CartService;
 import com.foodtruck.service.ConflictException;
 import com.foodtruck.service.OrderReadyEvent;
 import com.foodtruck.service.OrderService;
+import com.foodtruck.service.PasswordHasher;
 import com.foodtruck.service.PickupNumberGenerator;
 import jakarta.enterprise.event.Event;
 import jakarta.persistence.EntityManager;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -353,23 +355,79 @@ class PersistenceIntegrationTest {
         }
     }
 
+    private void saveOrder(String pickupNumber, OrderStatus status, String createdAt,
+                           long itemId, int quantity) {
+        MenuItem item = menuItems.findById(itemId);
+        Order order = new Order();
+        order.setPickupNumber(pickupNumber);
+        order.setStatus(status);
+        order.setCreatedAt(LocalDateTime.parse(createdAt));
+        OrderItem line = new OrderItem(item, quantity);
+        order.addItem(line);
+        order.setTotalAmount(line.getLineTotal());
+        orders.save(order);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void kitchenQueueReturnsActiveOrdersOldestFirstWithLoadedItems() {
+        inTransaction(() -> saveOrder("P-3001", OrderStatus.RECEIVED, "2026-01-01T10:03:00", 4L, 1));
+        inTransaction(() -> saveOrder("P-3002", OrderStatus.PREPARING, "2026-01-01T10:01:00", 4L, 2));
+        inTransaction(() -> saveOrder("P-3003", OrderStatus.READY, "2026-01-01T10:02:00", 4L, 3));
+        inTransaction(() -> saveOrder("P-3004", OrderStatus.COLLECTED, "2026-01-01T10:00:00", 4L, 1));
+        inTransaction(() -> saveOrder("P-3005", OrderStatus.CANCELLED, "2026-01-01T10:04:00", 4L, 1));
+        em.clear();
+
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), Mockito.mock(Event.class));
+        List<Order> queue = orderService.findKitchenQueue();
+        em.clear();
+
+        assertEquals(List.of("P-3002", "P-3003", "P-3001"),
+                queue.stream().map(Order::getPickupNumber).toList());
+        assertEquals(3, queue.stream().mapToInt(order -> order.getItems().size()).sum());
+        assertEquals(2, queue.get(0).getItems().get(0).getQuantity());
+    }
+
+    @Test
+    void importSqlSeedsKitchenAndAdminUsersWithPbkdf2Hashes() {
+        PasswordHasher hasher = new PasswordHasher();
+
+        User chef = users.findByUsername("chef");
+        assertNotNull(chef);
+        assertEquals(Role.KITCHEN, chef.getRole());
+        assertTrue(chef.getPasswordHash().startsWith("pbkdf2_sha256$"));
+        assertTrue(hasher.matches("kitchen123", chef.getPasswordHash()));
+        assertFalse(hasher.matches("wrong", chef.getPasswordHash()));
+
+        User admin = users.findByUsername("admin");
+        assertNotNull(admin);
+        assertEquals(Role.ADMIN, admin.getRole());
+        assertTrue(hasher.matches("admin123", admin.getPasswordHash()));
+
+        Object storedRole = em.createNativeQuery("SELECT role FROM users WHERE username = 'chef'")
+                .getSingleResult();
+        assertEquals("KITCHEN", storedRole);
+    }
+
     @Test
     void userPersistsAndIsFoundByUsernameWithStringRole() {
         User user = new User();
-        user.setUsername("chef");
+        user.setUsername("linecook");
         user.setPasswordHash("hashed-password");
         user.setRole(Role.KITCHEN);
         inTransaction(() -> users.save(user));
 
         assertNotNull(user.getId());
+        assertTrue(user.getId() >= 100);
         em.clear();
 
-        User found = users.findByUsername("chef");
+        User found = users.findByUsername("linecook");
         assertNotNull(found);
         assertEquals(Role.KITCHEN, found.getRole());
 
         Object storedRole = em.createNativeQuery("SELECT role FROM users WHERE username = :username")
-                .setParameter("username", "chef")
+                .setParameter("username", "linecook")
                 .getSingleResult();
         assertEquals("KITCHEN", storedRole);
         assertFalse(found.getCreatedAt() == null);
