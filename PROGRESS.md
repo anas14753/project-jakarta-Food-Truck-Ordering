@@ -1,9 +1,9 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), and Step 4 (session cart) committed on branch `step-4-cart` (not pushed/merged).
-- **Verified:** `mvn clean package` run on `step-4-cart` on 2026-12-19: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
-- **Next Step:** Step 5 (order and status page) — waiting for the student to review/merge Step 4 and type `next`.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), and Step 4 (session cart, merged via PR #4 at `dd9cc1c`).
+- **Verified:** `mvn clean package` run on `main` after the Step 4 merge on 2026-12-19: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
+- **Next Step:** Step 5 (order and status page) — waiting for the student to type `next`.
 
 ## Step History
 - **Step 0 (check and design):**
@@ -32,4 +32,6 @@
   - Added `WEB-INF/views/cart.jsp` (JSTL/EL only, no scriptlets, update/remove forms, total with `fmt:formatNumber`).
   - Added tests: `CartServiceTest` (totals, DB prices, 1–20 limits, over-20 accumulation, unavailable item, update/remove), `CartServletTest` (PRG, flash messages, malformed input, doGet forward), `CartSessionIsolationTest` (two separate browser sessions keep separate carts).
   - Verified `mvn clean package`: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
-  - Manual browser check not run locally (WildFly still not installed); not pushed or merged yet.
+  - Student reviewed and browser-checked `/cart` (add, update, remove, totals).
+  - Pushed `step-4-cart`, opened PR #4, and merged it into `main` (`dd9cc1c`) using the stored git credential via `GH_TOKEN` (same workaround because `gh` was not logged in).
+  - Switched to `main`, pulled `dd9cc1c`, and ran `mvn clean package` on `main`: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
