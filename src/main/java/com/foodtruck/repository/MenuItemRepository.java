@@ -58,4 +58,9 @@ public class MenuItemRepository {
                 .setParameter("menuItemId", menuItemId)
                 .getSingleResult();
     }
+
+    public void delete(MenuItem menuItem) {
+        MenuItem managed = em.contains(menuItem) ? menuItem : em.merge(menuItem);
+        em.remove(managed);
+    }
 }

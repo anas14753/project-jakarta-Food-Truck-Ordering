@@ -208,6 +208,43 @@ class AuthFilterTest {
     }
 
     @Test
+    void adminPostWithoutCsrfTokenIsForbidden() throws Exception {
+        request("POST", "/admin/items/delete");
+        loggedInAs("ADMIN");
+        when(request.getParameter("csrfToken")).thenReturn(null);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Invalid or missing CSRF token.");
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void kitchenUserCannotPostAdminAction() throws Exception {
+        request("POST", "/admin/items/availability");
+        loggedInAs("KITCHEN");
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Administrator role required.");
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void adminPostWithValidCsrfTokenPasses() throws Exception {
+        request("POST", "/admin/items/availability");
+        loggedInAs("ADMIN");
+        when(session.getAttribute(AuthSession.CSRF_TOKEN)).thenReturn("token-1");
+        when(request.getParameter("csrfToken")).thenReturn("token-1");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     void kitchenPatchOrderStatusPassesWithoutCsrfCheck() throws Exception {
         request("PATCH", "/api/orders/5/status");
         loggedInAs("KITCHEN");

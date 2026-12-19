@@ -10,10 +10,12 @@ import com.foodtruck.entity.User;
 import com.foodtruck.service.Cart;
 import com.foodtruck.service.CartService;
 import com.foodtruck.service.ConflictException;
+import com.foodtruck.service.MenuAdminService;
 import com.foodtruck.service.OrderReadyEvent;
 import com.foodtruck.service.OrderService;
 import com.foodtruck.service.PasswordHasher;
 import com.foodtruck.service.PickupNumberGenerator;
+import com.foodtruck.service.ValidationException;
 import jakarta.enterprise.event.Event;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -431,5 +434,125 @@ class PersistenceIntegrationTest {
                 .getSingleResult();
         assertEquals("KITCHEN", storedRole);
         assertFalse(found.getCreatedAt() == null);
+    }
+
+    @Test
+    void adminServiceRejectsInvalidPriceAndLeavesMenuUnchanged() {
+        MenuAdminService admin = new MenuAdminService(categories, menuItems);
+
+        ValidationException error = assertThrows(ValidationException.class, () ->
+                inTransaction(() -> admin.saveMenuItem(null, "1", "Bad Price", "desc", "-1.00", true)));
+
+        assertEquals("Price must be at least 0.01.", error.getErrors().get("price"));
+        em.clear();
+        assertEquals(8, menuItems.findAllWithCategory().size());
+    }
+
+    @Test
+    void adminAvailabilityToggleChangesPublicMenu() {
+        MenuAdminService admin = new MenuAdminService(categories, menuItems);
+
+        inTransaction(() -> admin.setAvailability(4L, false));
+        em.clear();
+        assertEquals(false, menuItems.findById(4L).isAvailable());
+        assertFalse(menuPublicItem(4L).isAvailable());
+
+        inTransaction(() -> admin.setAvailability(4L, true));
+        em.clear();
+        assertTrue(menuItems.findById(4L).isAvailable());
+        assertTrue(menuPublicItem(4L).isAvailable());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void adminMenuEditKeepsOldOrderPriceAndName() {
+        MenuAdminService admin = new MenuAdminService(categories, menuItems);
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), Mockito.mock(Event.class));
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 1L, 2);
+        Order[] placed = new Order[1];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, "Alice"));
+        String pickupNumber = placed[0].getPickupNumber();
+        assertEquals(0, new BigDecimal("17.00").compareTo(placed[0].getTotalAmount()));
+
+        inTransaction(() -> admin.saveMenuItem(
+                1L, "1", "Deluxe Burger", "New recipe", "10.25", true));
+        em.clear();
+
+        Order reloaded = orderService.findByPickupNumber(pickupNumber);
+        assertNotNull(reloaded);
+        assertEquals(0, new BigDecimal("17.00").compareTo(reloaded.getTotalAmount()));
+        OrderItem line = reloaded.getItems().get(0);
+        assertEquals("Classic Burger", line.getItemName());
+        assertEquals(0, new BigDecimal("8.50").compareTo(line.getUnitPrice()));
+        assertEquals(0, new BigDecimal("17.00").compareTo(line.getLineTotal()));
+
+        MenuItem updated = menuItems.findById(1L);
+        assertEquals("Deluxe Burger", updated.getName());
+        assertEquals(0, new BigDecimal("10.25").compareTo(updated.getPrice()));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void adminDeleteDisablesUsedItemAndDeletesUnusedItem() {
+        MenuAdminService admin = new MenuAdminService(categories, menuItems);
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), Mockito.mock(Event.class));
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 4L, 1);
+        Order[] placed = new Order[1];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, null));
+
+        String[] messages = new String[1];
+        inTransaction(() -> messages[0] = admin.deleteMenuItem(4L));
+        assertTrue(messages[0].contains("disabled instead of deleted"));
+        em.clear();
+        MenuItem fries = menuItems.findById(4L);
+        assertNotNull(fries);
+        assertFalse(fries.isAvailable());
+        Order reloaded = orderService.findByPickupNumber(placed[0].getPickupNumber());
+        assertEquals("Fries", reloaded.getItems().get(0).getItemName());
+
+        inTransaction(() -> messages[0] = admin.deleteMenuItem(8L));
+        assertTrue(messages[0].contains("was deleted"));
+        em.clear();
+        assertNull(menuItems.findById(8L));
+    }
+
+    @Test
+    void adminServiceCreatesCategoryAndItemAndRejectsDuplicateCategoryName() {
+        MenuAdminService admin = new MenuAdminService(categories, menuItems);
+        Category[] savedCategory = new Category[1];
+        inTransaction(() -> savedCategory[0] = admin.saveCategory(null, " Desserts ", "4"));
+        assertEquals("Desserts", savedCategory[0].getName());
+        assertEquals(4, savedCategory[0].getDisplayOrder());
+        assertTrue(savedCategory[0].getId() >= 100);
+
+        ValidationException duplicate = assertThrows(ValidationException.class, () ->
+                inTransaction(() -> admin.saveCategory(null, "Desserts", "5")));
+        assertEquals("A category with this name already exists.", duplicate.getErrors().get("name"));
+
+        em.clear();
+        Category desserts = categories.findByName("Desserts");
+        assertNotNull(desserts);
+        MenuItem[] savedItem = new MenuItem[1];
+        inTransaction(() -> savedItem[0] = admin.saveMenuItem(
+                null, String.valueOf(desserts.getId()), "Brownie", " Chocolate ", "3.5", true));
+        assertEquals("Brownie", savedItem[0].getName());
+        assertEquals("Chocolate", savedItem[0].getDescription());
+        assertEquals(new BigDecimal("3.50"), savedItem[0].getPrice());
+        assertTrue(savedItem[0].getId() >= 100);
+        assertTrue(savedItem[0].isAvailable());
+    }
+
+    private MenuItem menuPublicItem(long id) {
+        return categories.findAllWithItemsOrdered().stream()
+                .flatMap(category -> category.getItems().stream())
+                .filter(item -> Long.valueOf(id).equals(item.getId()))
+                .findFirst()
+                .orElseThrow();
     }
 }
