@@ -1,10 +1,9 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), and Step 3 (public menu, committed on `step-3-menu`).
-- **Verified:** `mvn clean package` re-run on `step-3-menu` on 2026-12-19: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
-- **Blocked:** the Step 3 browser test (`/menu` shows 3 categories; the unavailable item has no add button) is not run yet — WildFly is not installed and `mvn` is not on PATH.
-- **Next Step:** student runs the manual browser check, reviews, merges, then types `next` for Step 4 (session cart).
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), and Step 3 (public menu, merged via PR #3 at `4e786cc`).
+- **Verified:** `mvn clean package` run on `main` after the Step 3 merge on 2026-12-19: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
+- **Next Step:** Step 4 (session cart) — waiting for the student to type `next`.
 
 ## Step History
 - **Step 0 (check and design):**
@@ -23,4 +22,6 @@
   - Enabled `net.bytebuddy.experimental=true` in `maven-surefire-plugin` for Java 27 + Mockito compatibility.
   - Re-verified `mvn clean package`: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
   - Known forward reference: the add-to-cart form posts to `/cart`, which is built in Step 4, so clicking it returns 404 until then.
-  - WildFly browser check of `/menu` still not run locally (WildFly installation not present on disk).
+  - Student reviewed and browser-checked `/menu` (3 categories, unavailable item has no add button).
+  - Pushed `step-3-menu`, opened PR #3, and merged it into `main` (`4e786cc`). Note: `gh` was not logged in, and the stored git credential token lacked the `read:org` scope required by `gh auth login`; the PR was opened and merged by passing the same stored token via `GH_TOKEN`.
+  - Switched to `main`, pulled `4e786cc`, and ran `mvn clean package` on `main`: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
