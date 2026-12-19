@@ -9,20 +9,25 @@ import com.foodtruck.repository.OrderRepository;
 import jakarta.ejb.Stateless;
 import jakarta.ejb.TransactionAttribute;
 import jakarta.ejb.TransactionAttributeType;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
+import jakarta.persistence.OptimisticLockException;
 
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Order placement and lookup.
+ * Order placement, lookup, and status changes.
  *
  * <p>{@link #placeOrder(Cart, String)} is the only way an order is created.
  * It validates the cart against current database rows, snapshots prices into
  * {@link OrderItem}s, and computes the total on the server inside a single
  * transaction. Pickup numbers come from sequence-generated order ids, so two
  * concurrent checkouts can never receive the same number.</p>
+ *
+ * <p>{@link #changeStatus(Long, OrderStatus, Long)} is the only method that
+ * changes the status of an existing order.</p>
  */
 @Stateless
 public class OrderService {
@@ -38,15 +43,20 @@ public class OrderService {
     @Inject
     private PickupNumberGenerator pickupNumberGenerator;
 
+    @Inject
+    private Event<OrderReadyEvent> readyEvents;
+
     public OrderService() {
     }
 
     public OrderService(OrderRepository orderRepository,
                         MenuItemRepository menuItemRepository,
-                        PickupNumberGenerator pickupNumberGenerator) {
+                        PickupNumberGenerator pickupNumberGenerator,
+                        Event<OrderReadyEvent> readyEvents) {
         this.orderRepository = orderRepository;
         this.menuItemRepository = menuItemRepository;
         this.pickupNumberGenerator = pickupNumberGenerator;
+        this.readyEvents = readyEvents;
     }
 
     @TransactionAttribute(TransactionAttributeType.REQUIRED)
@@ -92,6 +102,51 @@ public class OrderService {
             return null;
         }
         return orderRepository.findByPickupNumber(normalized);
+    }
+
+    /**
+     * The only method that changes the status of an existing order.
+     *
+     * <p>It checks the version the caller saw before touching anything, checks
+     * the transition rule on {@link OrderStatus#canTransitionTo(OrderStatus)},
+     * then sets the new status and flushes. Flushing runs the versioned UPDATE
+     * inside this method, so an optimistic-lock failure from a simultaneous
+     * commit is caught and reported as the same {@link ConflictException}.
+     * When the new status is READY, a CDI event is fired; its observer runs
+     * only after the transaction commits, and never if the transaction rolls
+     * back.</p>
+     */
+    @TransactionAttribute(TransactionAttributeType.REQUIRED)
+    public Order changeStatus(Long orderId, OrderStatus target, Long expectedVersion) {
+        if (orderId == null || target == null || expectedVersion == null) {
+            throw new IllegalArgumentException("Order id, target status and expected version are required.");
+        }
+        Order order = orderRepository.findById(orderId);
+        if (order == null) {
+            throw new IllegalArgumentException("Order " + orderId + " was not found.");
+        }
+        if (!expectedVersion.equals(order.getVersion())) {
+            throw new ConflictException("Order " + order.getPickupNumber()
+                    + " was already updated by someone else. Reload it and try again.");
+        }
+        OrderStatus current = order.getStatus();
+        if (!current.canTransitionTo(target)) {
+            throw new ConflictException("Order " + order.getPickupNumber()
+                    + " cannot change status from " + current + " to " + target + ".");
+        }
+
+        order.setStatus(target);
+        try {
+            orderRepository.flush();
+        } catch (OptimisticLockException e) {
+            throw new ConflictException("Order " + order.getPickupNumber()
+                    + " was already updated by someone else. Reload it and try again.", e);
+        }
+
+        if (target == OrderStatus.READY) {
+            readyEvents.fire(new OrderReadyEvent(order.getId(), order.getPickupNumber()));
+        }
+        return order;
     }
 
     private static String normalizeCustomerName(String customerName) {

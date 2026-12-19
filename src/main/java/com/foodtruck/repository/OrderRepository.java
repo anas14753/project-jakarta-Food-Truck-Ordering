@@ -52,4 +52,8 @@ public class OrderRepository {
         }
         return em.merge(order);
     }
+
+    public void flush() {
+        em.flush();
+    }
 }

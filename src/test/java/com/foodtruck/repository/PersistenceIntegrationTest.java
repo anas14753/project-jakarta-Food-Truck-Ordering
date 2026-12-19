@@ -9,14 +9,19 @@ import com.foodtruck.entity.Role;
 import com.foodtruck.entity.User;
 import com.foodtruck.service.Cart;
 import com.foodtruck.service.CartService;
+import com.foodtruck.service.ConflictException;
+import com.foodtruck.service.OrderReadyEvent;
 import com.foodtruck.service.OrderService;
 import com.foodtruck.service.PickupNumberGenerator;
+import jakarta.enterprise.event.Event;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.Persistence;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,7 +32,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Integration tests against a real in-memory H2 database. Each test gets a
@@ -207,9 +215,11 @@ class PersistenceIntegrationTest {
         assertEquals(OrderStatus.PREPARING, reloaded.getStatus());
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     void orderServicePlacesOrderWithServerTotalAndEagerlyLoadsItems() {
-        OrderService orderService = new OrderService(orders, menuItems, new PickupNumberGenerator(orders));
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), Mockito.mock(Event.class));
         CartService cartService = new CartService(menuItems);
         Cart cart = new Cart();
         cartService.addItem(cart, 1L, 2);
@@ -236,9 +246,11 @@ class PersistenceIntegrationTest {
         assertEquals("Fries", reloaded.getItems().get(1).getItemName());
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     void orderServiceAssignsDistinctPickupNumbers() {
-        OrderService orderService = new OrderService(orders, menuItems, new PickupNumberGenerator(orders));
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), Mockito.mock(Event.class));
         CartService cartService = new CartService(menuItems);
         Cart cart = new Cart();
         cartService.addItem(cart, 4L, 1);
@@ -249,6 +261,96 @@ class PersistenceIntegrationTest {
         assertNotNull(placed[0].getPickupNumber());
         assertNotNull(placed[1].getPickupNumber());
         assertFalse(placed[0].getPickupNumber().equals(placed[1].getPickupNumber()));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void orderServiceChangeStatusPersistsThroughTransitionsAndFiresReadyEventOnce() {
+        Event<OrderReadyEvent> readyEvents = Mockito.mock(Event.class);
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), readyEvents);
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 4L, 1);
+        Order[] placed = new Order[1];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, null));
+        Long orderId = placed[0].getId();
+        String pickupNumber = placed[0].getPickupNumber();
+
+        inTransaction(() -> orderService.changeStatus(orderId, OrderStatus.PREPARING, 0L));
+        em.clear();
+        Order preparing = orders.findById(orderId);
+        assertEquals(OrderStatus.PREPARING, preparing.getStatus());
+        assertEquals(1L, preparing.getVersion());
+        verifyNoInteractions(readyEvents);
+
+        inTransaction(() -> orderService.changeStatus(orderId, OrderStatus.READY, 1L));
+        em.clear();
+        Order ready = orders.findById(orderId);
+        assertEquals(OrderStatus.READY, ready.getStatus());
+        assertEquals(2L, ready.getVersion());
+        verify(readyEvents).fire(new OrderReadyEvent(orderId, pickupNumber));
+
+        inTransaction(() -> orderService.changeStatus(orderId, OrderStatus.COLLECTED, 2L));
+        em.clear();
+        Order collected = orders.findById(orderId);
+        assertEquals(OrderStatus.COLLECTED, collected.getStatus());
+        assertEquals(3L, collected.getVersion());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void orderServiceTurnsRealOptimisticLockRaceIntoConflictException() {
+        Event<OrderReadyEvent> readyEvents = Mockito.mock(Event.class);
+        OrderService orderService = new OrderService(orders, menuItems,
+                new PickupNumberGenerator(orders), readyEvents);
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 4L, 1);
+        Order[] placed = new Order[1];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, null));
+        Long orderId = placed[0].getId();
+        em.clear();
+
+        EntityManager otherEm = emf.createEntityManager();
+        try {
+            OrderRepository otherOrders = new OrderRepository();
+            otherOrders.setEntityManager(otherEm);
+            MenuItemRepository otherMenuItems = new MenuItemRepository();
+            otherMenuItems.setEntityManager(otherEm);
+            OrderService otherService = new OrderService(otherOrders, otherMenuItems,
+                    new PickupNumberGenerator(otherOrders), readyEvents);
+
+            // The second kitchen screen starts a transaction and loads version 0.
+            otherEm.getTransaction().begin();
+            Order staleCopy = otherOrders.findById(orderId);
+            assertEquals(0L, staleCopy.getVersion());
+            assertEquals(OrderStatus.RECEIVED, staleCopy.getStatus());
+
+            // The first kitchen screen moves RECEIVED -> PREPARING and commits.
+            inTransaction(() -> orderService.changeStatus(orderId, OrderStatus.PREPARING, 0L));
+
+            // The second screen tries to use its old copy; the versioned UPDATE
+            // fails at flush and must surface as the same ConflictException.
+            ConflictException error = assertThrows(ConflictException.class,
+                    () -> otherService.changeStatus(orderId, OrderStatus.CANCELLED, 0L));
+            assertTrue(error.getMessage().contains("Reload"));
+            assertTrue(error.getCause() instanceof OptimisticLockException);
+            if (otherEm.getTransaction().isActive()) {
+                otherEm.getTransaction().rollback();
+            }
+
+            em.clear();
+            Order reloaded = orders.findById(orderId);
+            assertEquals(OrderStatus.PREPARING, reloaded.getStatus());
+            assertEquals(1L, reloaded.getVersion());
+            verifyNoInteractions(readyEvents);
+        } finally {
+            if (otherEm.getTransaction().isActive()) {
+                otherEm.getTransaction().rollback();
+            }
+            otherEm.close();
+        }
     }
 
     @Test
