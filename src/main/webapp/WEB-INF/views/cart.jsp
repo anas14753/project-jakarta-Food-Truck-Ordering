@@ -39,6 +39,19 @@
         .actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
         form { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
         input[type="number"] { width: 4.5rem; padding: .35rem; }
+        .checkout {
+            display: flex;
+            gap: .75rem;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 1.25rem;
+        }
+        .checkout input[type="text"] {
+            padding: .4rem .55rem;
+            border: 1px solid #d8cfc4;
+            border-radius: 6px;
+            min-width: 14rem;
+        }
         button {
             padding: .4rem .75rem;
             background: var(--accent);
@@ -57,6 +70,7 @@
         <a href="${pageContext.request.contextPath}/home">Home</a>
         <a href="${pageContext.request.contextPath}/menu">Menu</a>
         <a href="${pageContext.request.contextPath}/cart">Cart</a>
+        <a href="${pageContext.request.contextPath}/orders/status">Order Status</a>
     </nav>
 
     <main>
@@ -115,6 +129,11 @@
                         </tr>
                     </tfoot>
                 </table>
+                <form method="post" action="${pageContext.request.contextPath}/orders" class="checkout">
+                    <label for="customerName">Name (optional)</label>
+                    <input type="text" id="customerName" name="customerName" maxlength="100" autocomplete="name">
+                    <button type="submit">Place Order</button>
+                </form>
             </c:otherwise>
         </c:choose>
     </main>

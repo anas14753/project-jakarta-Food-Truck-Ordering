@@ -23,9 +23,15 @@ public class OrderRepository {
         return em.find(Order.class, id);
     }
 
+    public List<String> findAllPickupNumbers() {
+        return em.createQuery("SELECT o.pickupNumber FROM Order o", String.class)
+                .getResultList();
+    }
+
     public Order findByPickupNumber(String pickupNumber) {
         return em.createQuery(
-                        "SELECT o FROM Order o WHERE o.pickupNumber = :pickupNumber",
+                        "SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items "
+                                + "WHERE o.pickupNumber = :pickupNumber",
                         Order.class)
                 .setParameter("pickupNumber", pickupNumber)
                 .getResultList().stream().findFirst().orElse(null);

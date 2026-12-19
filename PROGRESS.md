@@ -1,9 +1,9 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), and Step 4 (session cart, merged via PR #4 at `dd9cc1c`).
-- **Verified:** `mvn clean package` run on `main` after the Step 4 merge on 2026-12-19: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
-- **Next Step:** Step 5 (order and status page) — waiting for the student to type `next`.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), Step 4 (session cart, merged via PR #4 at `dd9cc1c`), and Step 5 (order placement and status pages) on branch `step-5-orders` waiting for review (not pushed or merged).
+- **Verified:** `mvn clean package` run on `step-5-orders` on 2026-12-19: `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27). Also deployed the WAR to WildFly 41.0.1.Final (JDK 25) and verified with curl: menu 200, add to cart 302, place order 302 to `/orders/confirmation?number=P-0001`, confirmation/status pages 200, cart cleared after success, unknown pickup number shows a clean message, no server errors.
+- **Next Step:** Student review of Step 5; Step 6 (state machine) — waiting for the student to type `next`.
 
 ## Step History
 - **Step 0 (check and design):**
@@ -35,3 +35,13 @@
   - Student reviewed and browser-checked `/cart` (add, update, remove, totals).
   - Pushed `step-4-cart`, opened PR #4, and merged it into `main` (`dd9cc1c`) using the stored git credential via `GH_TOKEN` (same workaround because `gh` was not logged in).
   - Switched to `main`, pulled `dd9cc1c`, and ran `mvn clean package` on `main`: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - Browser verification on WildFly exposed two runtime bugs (strict JPQL violation in `CategoryRepository.findAllWithItemsOrdered()` and reserved EL word `cartView.empty` in `cart.jsp`); fixed both, enabled strict JPQL compliance in the test persistence unit, and committed on `main` (`493a756`).
+- **Step 5 (order and status page):**
+  - Created branch `step-5-orders` from `main` (`493a756`).
+  - Added `OrderService.placeOrder(Cart, String)` (`@TransactionAttribute(REQUIRED)`) rejecting empty carts, unavailable or missing items, and over-long names; prices and total are computed from `MenuItemRepository` rows and snapshotted into `OrderItem`s; the cart is cleared by `OrderServlet` only after the EJB call succeeds.
+  - Added thread-safe `@Singleton PickupNumberGenerator` (synchronized counter seeded from existing pickup numbers, `P-0001` format, DB unique constraint as final guard) and `OrderRepository.findAllPickupNumbers()`.
+  - Updated `OrderRepository.findByPickupNumber` to eager-fetch `Order.items` (`LEFT JOIN FETCH`, no alias so strict JPQL passes) and added `@OrderBy("id ASC")` on `Order.items`.
+  - Added `OrderServlet` (`POST /orders`, `GET` redirects to status), `OrderStatusServlet` (`GET /orders/status?number=...`), `OrderConfirmationServlet` (`GET /orders/confirmation?number=...`), views `order-confirmation.jsp` and `order-status.jsp`, checkout form on `cart.jsp`, and Order Status links.
+  - Added tests: `OrderServiceTest` (empty cart, unavailable item, missing item, server-side total/snapshots, pickup assignment, name validation, lookup normalization), `PickupNumberGeneratorTest` (seeding and concurrent distinct numbers), `OrderServletTest` (cart cleared only on success, error flash, PRG), `OrderStatusServletTest` (known, unknown clean message, blank), `OrderConfirmationServletTest`, and H2 integration tests in `PersistenceIntegrationTest` for placing an order and eager item loading.
+  - Verified `mvn clean package`: `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Deployed to WildFly 41 and curl-verified the full order/confirmation/status/unknown flow with no server errors.
+  - Committed on `step-5-orders` (`step 5: order placement and status page`); not pushed or merged.

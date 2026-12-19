@@ -7,6 +7,10 @@ import com.foodtruck.entity.OrderItem;
 import com.foodtruck.entity.OrderStatus;
 import com.foodtruck.entity.Role;
 import com.foodtruck.entity.User;
+import com.foodtruck.service.Cart;
+import com.foodtruck.service.CartService;
+import com.foodtruck.service.OrderService;
+import com.foodtruck.service.PickupNumberGenerator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -200,6 +205,50 @@ class PersistenceIntegrationTest {
         Order reloaded = orders.findById(orderId);
         assertEquals(1L, reloaded.getVersion());
         assertEquals(OrderStatus.PREPARING, reloaded.getStatus());
+    }
+
+    @Test
+    void orderServicePlacesOrderWithServerTotalAndEagerlyLoadsItems() {
+        OrderService orderService = new OrderService(orders, menuItems, new PickupNumberGenerator(orders));
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 1L, 2);
+        cartService.addItem(cart, 4L, 3);
+
+        Order[] placed = new Order[1];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, "  Alice  "));
+
+        Order order = placed[0];
+        assertNotNull(order.getId());
+        assertEquals("P-0001", order.getPickupNumber());
+        assertEquals(0, new BigDecimal("27.50").compareTo(order.getTotalAmount()));
+        assertEquals("Alice", order.getCustomerName());
+        assertEquals(OrderStatus.RECEIVED, order.getStatus());
+        assertEquals(2, order.getItems().size());
+
+        String pickupNumber = order.getPickupNumber();
+        em.clear();
+        Order reloaded = orderService.findByPickupNumber(pickupNumber.toLowerCase(Locale.ROOT));
+        em.clear();
+        assertNotNull(reloaded);
+        assertEquals(2, reloaded.getItems().size());
+        assertEquals("Classic Burger", reloaded.getItems().get(0).getItemName());
+        assertEquals("Fries", reloaded.getItems().get(1).getItemName());
+    }
+
+    @Test
+    void orderServiceAssignsDistinctPickupNumbers() {
+        OrderService orderService = new OrderService(orders, menuItems, new PickupNumberGenerator(orders));
+        CartService cartService = new CartService(menuItems);
+        Cart cart = new Cart();
+        cartService.addItem(cart, 4L, 1);
+        Order[] placed = new Order[2];
+        inTransaction(() -> placed[0] = orderService.placeOrder(cart, null));
+        inTransaction(() -> placed[1] = orderService.placeOrder(cart, null));
+
+        assertNotNull(placed[0].getPickupNumber());
+        assertNotNull(placed[1].getPickupNumber());
+        assertFalse(placed[0].getPickupNumber().equals(placed[1].getPickupNumber()));
     }
 
     @Test

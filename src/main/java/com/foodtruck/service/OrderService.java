@@ -1,0 +1,122 @@
+package com.foodtruck.service;
+
+import com.foodtruck.entity.MenuItem;
+import com.foodtruck.entity.Order;
+import com.foodtruck.entity.OrderItem;
+import com.foodtruck.entity.OrderStatus;
+import com.foodtruck.repository.MenuItemRepository;
+import com.foodtruck.repository.OrderRepository;
+import jakarta.ejb.Stateless;
+import jakarta.ejb.TransactionAttribute;
+import jakarta.ejb.TransactionAttributeType;
+import jakarta.inject.Inject;
+
+import java.math.BigDecimal;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Order placement and lookup.
+ *
+ * <p>{@link #placeOrder(Cart, String)} is the only way an order is created.
+ * It validates the cart against current database rows, snapshots prices into
+ * {@link OrderItem}s, and computes the total on the server inside a single
+ * transaction. Pickup numbers come from sequence-generated order ids, so two
+ * concurrent checkouts can never receive the same number.</p>
+ */
+@Stateless
+public class OrderService {
+
+    public static final int MAX_CUSTOMER_NAME_LENGTH = 100;
+
+    @Inject
+    private OrderRepository orderRepository;
+
+    @Inject
+    private MenuItemRepository menuItemRepository;
+
+    @Inject
+    private PickupNumberGenerator pickupNumberGenerator;
+
+    public OrderService() {
+    }
+
+    public OrderService(OrderRepository orderRepository,
+                        MenuItemRepository menuItemRepository,
+                        PickupNumberGenerator pickupNumberGenerator) {
+        this.orderRepository = orderRepository;
+        this.menuItemRepository = menuItemRepository;
+        this.pickupNumberGenerator = pickupNumberGenerator;
+    }
+
+    @TransactionAttribute(TransactionAttributeType.REQUIRED)
+    public Order placeOrder(Cart cart, String customerName) {
+        if (cart == null || cart.isEmpty()) {
+            throw new IllegalArgumentException("Your cart is empty.");
+        }
+        String cleanName = normalizeCustomerName(customerName);
+
+        Order order = new Order();
+        order.setStatus(OrderStatus.RECEIVED);
+        order.setCustomerName(cleanName);
+
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<Long, Integer> entry : cart.getQuantities().entrySet()) {
+            Long itemId = entry.getKey();
+            Integer rawQuantity = entry.getValue();
+            int quantity = rawQuantity == null ? 0 : rawQuantity;
+            if (quantity < CartService.MIN_QUANTITY || quantity > CartService.MAX_QUANTITY) {
+                throw new IllegalArgumentException(
+                        "Quantity must be between " + CartService.MIN_QUANTITY
+                                + " and " + CartService.MAX_QUANTITY + ".");
+            }
+            MenuItem item = itemId == null ? null : menuItemRepository.findById(itemId);
+            if (item == null) {
+                throw new IllegalArgumentException("An item in your cart is no longer on the menu.");
+            }
+            if (!item.isAvailable()) {
+                throw new IllegalArgumentException(item.getName() + " is currently unavailable.");
+            }
+            OrderItem orderItem = new OrderItem(item, quantity);
+            order.addItem(orderItem);
+            total = total.add(orderItem.getLineTotal());
+        }
+        order.setTotalAmount(total);
+        order.setPickupNumber(pickupNumberGenerator.nextPickupNumber());
+        return orderRepository.save(order);
+    }
+
+    public Order findByPickupNumber(String pickupNumber) {
+        String normalized = normalizePickupNumber(pickupNumber);
+        if (normalized == null) {
+            return null;
+        }
+        return orderRepository.findByPickupNumber(normalized);
+    }
+
+    private static String normalizeCustomerName(String customerName) {
+        if (customerName == null) {
+            return null;
+        }
+        String trimmed = customerName.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_CUSTOMER_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Name must be at most " + MAX_CUSTOMER_NAME_LENGTH + " characters.");
+        }
+        return trimmed;
+    }
+
+    static String normalizePickupNumber(String pickupNumber) {
+        if (pickupNumber == null) {
+            return null;
+        }
+        String trimmed = pickupNumber.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.toUpperCase(Locale.ROOT);
+    }
+}

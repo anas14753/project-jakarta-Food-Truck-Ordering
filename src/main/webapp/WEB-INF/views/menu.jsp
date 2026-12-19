@@ -71,6 +71,7 @@
     <nav aria-label="Main navigation">
         <a href="${pageContext.request.contextPath}/home">Home</a>
         <a href="${pageContext.request.contextPath}/cart">Cart</a>
+        <a href="${pageContext.request.contextPath}/orders/status">Order Status</a>
     </nav>
 
     <main>
