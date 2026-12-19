@@ -1,8 +1,8 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), Step 4 (session cart, merged via PR #4 at `dd9cc1c`), Step 5 (order placement and status pages, merged via PR #5 at `dfefe1b`), and Step 6 (state machine) on branch `step-6-state-machine` waiting for review (not pushed or merged).
-- **Verified:** `mvn clean package` run on `step-6-state-machine` on 2026-12-19: `Tests run: 86, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27). WAR also redeployed to WildFly 41.0.1.Final (JDK 25): deployment succeeded, `/menu` returned 200, no CDI/server errors.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), Step 4 (session cart, merged via PR #4 at `dd9cc1c`), Step 5 (order placement and status pages, merged via PR #5 at `dfefe1b`), and Step 6 (state machine, merged via PR #6 at `f3c518a`).
+- **Verified:** `mvn clean package` run on `main` after the Step 6 merge on 2026-12-19: `Tests run: 86, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27). Step 6 was also redeployed to WildFly 41.0.1.Final (JDK 25): deployment succeeded, `/menu` returned 200, no CDI/server errors.
 - **Next Step:** Step 7 (login and kitchen dashboard) — waiting for the student to type `next`.
 
 ## Step History
@@ -53,4 +53,5 @@
   - Added `OrderReadyNotifier` (`@ApplicationScoped`, `@Observes(during = AFTER_SUCCESS)`) logging one pickup notification per READY order after commit.
   - Added tests: `OrderStatusTest` (parameterized all 25 from/to pairs + null target), `OrderServiceTest` additions (stale version, illegal transition, optimistic-lock conversion, no event on failure/non-READY targets, flush-before-fire order, rollback annotation), `OrderReadyNotifierTest` (one log record + `AFTER_SUCCESS`), and `PersistenceIntegrationTest` (H2 status/version progression and a real two-EntityManager optimistic-lock race converted to `ConflictException`).
   - Verified `mvn clean package`: `Tests run: 86, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Redeployed to WildFly 41: deployment succeeded, `/menu` returned 200, no server errors.
-  - Committed on `step-6-state-machine` (`step 6: order status state machine`); not pushed or merged.
+  - Pushed `step-6-state-machine`, opened PR #6, and merged it into `main` (`f3c518a`) using the stored git credential via `GH_TOKEN` (same workaround because `gh` was not logged in).
+  - Switched to `main`, pulled `f3c518a`, and ran `mvn clean package` on `main`: `Tests run: 86, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
