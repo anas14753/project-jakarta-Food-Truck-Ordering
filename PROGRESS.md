@@ -1,9 +1,9 @@
 # Project Progress — Food Truck Ordering (Jakarta EE)
 
 ## Current Status
-- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), and Step 3 (public menu, merged via PR #3 at `4e786cc`).
-- **Verified:** `mvn clean package` run on `main` after the Step 3 merge on 2026-12-19: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
-- **Next Step:** Step 4 (session cart) — waiting for the student to type `next`.
+- **Completed:** Step 0, Step 1 (merged via PR #1 at `f0bb5a5`), Step 2 (merged via PR #2 at `4b1a516`), Step 3 (public menu, merged via PR #3 at `4e786cc`), and Step 4 (session cart) committed on branch `step-4-cart` (not pushed/merged).
+- **Verified:** `mvn clean package` run on `step-4-cart` on 2026-12-19: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Maven 3.9.16 used from `C:\Users\LENOVO\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd` (Java 27).
+- **Next Step:** Step 5 (order and status page) — waiting for the student to review/merge Step 4 and type `next`.
 
 ## Step History
 - **Step 0 (check and design):**
@@ -25,3 +25,11 @@
   - Student reviewed and browser-checked `/menu` (3 categories, unavailable item has no add button).
   - Pushed `step-3-menu`, opened PR #3, and merged it into `main` (`4e786cc`). Note: `gh` was not logged in, and the stored git credential token lacked the `read:org` scope required by `gh auth login`; the PR was opened and merged by passing the same stored token via `GH_TOKEN`.
   - Switched to `main`, pulled `4e786cc`, and ran `mvn clean package` on `main`: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+- **Step 4 (session cart):**
+  - Created branch `step-4-cart` from `main` (`6cd83dd`).
+  - Added `service/Cart` (serializable session state storing only `itemId -> quantity`), `CartLine`, `CartView`, and `@Stateless CartService` (quantity 1–20, rejects unavailable items, rejects combined quantity over 20, reads prices from `MenuItemRepository` on every `getCart`, computes line totals and total with `BigDecimal`).
+  - Added `web/CartServlet` (`GET /cart` forwards to `WEB-INF/views/cart.jsp`; `POST /cart` handles `add`, `update`, `remove` and always redirects to `GET /cart` = Post/Redirect/Get, with success/error message in a one-time session flash attribute).
+  - Added `WEB-INF/views/cart.jsp` (JSTL/EL only, no scriptlets, update/remove forms, total with `fmt:formatNumber`).
+  - Added tests: `CartServiceTest` (totals, DB prices, 1–20 limits, over-20 accumulation, unavailable item, update/remove), `CartServletTest` (PRG, flash messages, malformed input, doGet forward), `CartSessionIsolationTest` (two separate browser sessions keep separate carts).
+  - Verified `mvn clean package`: `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+  - Manual browser check not run locally (WildFly still not installed); not pushed or merged yet.
