@@ -1,0 +1,149 @@
+Food Truck Ordering - PostgreSQL production verification
+Date: 2026-12-20
+Branch: step-11-audit-readme
+Host: Windows, WildFly 41.0.1.Final, PostgreSQL 16.4 (Docker), PostgreSQL JDBC 42.7.4
+No passwords or .env contents are included in this file.
+
+1. Docker
+---------
+Docker client/server: 29.2.0 (Docker Desktop 4.59.0), Docker Compose v5.0.2.
+`docker ps` before starting: no containers running.
+Image pulled: postgres:16.4-alpine (sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c).
+`docker compose up -d` result:
+  foodtruck-postgres   postgres:16.4-alpine   Up (healthy)   127.0.0.1:5432->5432/tcp
+PostgreSQL is published on 127.0.0.1 only.
+
+2. Production build
+-------------------
+Command: mvn clean package -Pprod
+  Tests run: 201, Failures: 0, Errors: 0, Skipped: 0
+  BUILD SUCCESS
+Built WAR: target/foodtruck.war (135,359 bytes)
+Generated target/classes/META-INF/persistence.xml (prod):
+  <jta-data-source>java:jboss/datasources/FoodTruckPostgresDS</jta-data-source>
+  <property name="hibernate.hbm2ddl.auto" value="validate"/>
+  <property name="hibernate.show_sql" value="false"/>
+
+3. Schema and seed in PostgreSQL
+--------------------------------
+Applied db/prod/schema.sql and db/prod/seed.sql with psql -v ON_ERROR_STOP=1.
+schema exit=0; seed exit=0.
+Tables: category, menu_item, order_item, orders, users (5 rows).
+Counts: categories=3, items=8, users=2.
+Seeded users:
+  username |  role   | hash_prefix | hash_len
+  ---------+---------+-------------+----------
+  chef     | KITCHEN | $2a$12$     |       60
+  admin    | ADMIN   | $2a$12$     |       60
+
+4. Clean WildFly start and jboss-cli script
+------------------------------------------
+Before running the script, standalone.xml was restored to pristine configuration
+(only ExampleDS), the org.postgresql module was absent, and standalone data/tmp/
+deployments/log were cleared.
+Clean start log:
+  2026-12-20 11:53:45,615 INFO [org.jboss.as] WFLYSRV0049: WildFly 41.0.1.Final ... starting
+  2026-12-20 11:53:47,332 INFO [org.jboss.as] WFLYSRV0025: WildFly 41.0.1.Final ... started in 2352ms ...
+
+Environment variables from .env loaded for the CLI run (values not shown).
+Command: C:\wildfly-41\bin\jboss-cli.bat --connect --resolve-parameter-values --file=deploy/wildfly-postgres.cli
+Result:
+  {"outcome" => "success"}
+  {"outcome" => "success"}
+  script exit=0
+Module installed by the script:
+  module.xml (453 bytes)
+  postgresql-42.7.4.jar (1,086,687 bytes)
+Management checks:
+  /subsystem=datasources/data-source=FoodTruckPostgresDS:read-attribute(name=jndi-name)
+    "result" => "java:jboss/datasources/FoodTruckPostgresDS"
+  /subsystem=datasources/data-source=FoodTruckPostgresDS:read-attribute(name=driver-name)
+    "result" => "postgresql"
+  /subsystem=datasources/data-source=FoodTruckPostgresDS:test-connection-in-pool
+    "result" => [true]
+  /subsystem=datasources/jdbc-driver=postgresql:read-attribute(name=driver-module-name)
+    "result" => "org.postgresql"
+
+5. Server log after deploying the prod WAR
+------------------------------------------
+2026-12-20 11:54:00,115 INFO  [org.jboss.as.connector.subsystems.datasources] WFLYJCA0005: Deploying non-JDBC-compliant driver class org.postgresql.Driver (version 42.7)
+2026-12-20 11:54:00,117 INFO  [org.jboss.as.connector.deployers.jdbc] WFLYJCA0018: Started Driver service with driver-name = postgresql
+2026-12-20 11:54:00,250 INFO  [org.jboss.as.connector.subsystems.datasources] WFLYJCA0001: Bound data source [java:jboss/datasources/FoodTruckPostgresDS]
+2026-12-20 11:54:18,751 INFO  [org.jboss.as.jpa] WFLYJPA0002: Read persistence.xml for foodtruckPU
+2026-12-20 11:54:23,079 INFO  [org.jboss.as.jpa] WFLYJPA0010: Starting Persistence Unit (phase 1 of 2) Service 'foodtruck.war#foodtruckPU'
+2026-12-20 11:54:27,011 INFO  [org.jboss.as.jpa] WFLYJPA0010: Starting Persistence Unit (phase 2 of 2) Service 'foodtruck.war#foodtruckPU'
+  Database JDBC URL [jdbc:postgresql://127.0.0.1:5432/foodtruck]
+  Database driver: PostgreSQL JDBC Driver
+  Database dialect: PostgreSQLDialect
+2026-12-20 11:54:34,930 INFO  [org.jboss.as.server] WFLYSRV0010: Deployed "foodtruck.war" (runtime-name : "foodtruck.war")
+0 ERROR or Exception lines in server.log since the clean start.
+
+6. Live HTTP flow against PostgreSQL
+------------------------------------
+GET /menu -> 200
+  Burgers=True; Sides=True; Drinks=True; Classic Burger=True; add form for unavailable item 3=False
+
+POST /api/orders
+  HTTP/1.1 201 Created
+  Location: http://localhost:8080/foodtruck/api/orders/P-0001
+  Content-Type: application/json
+  {"customerName":"Alice","id":1,"items":[{"itemName":"Classic Burger","lineTotal":17.00,"quantity":2,"unitPrice":8.50},{"itemName":"Fries","lineTotal":3.50,"quantity":1,"unitPrice":3.50}],"pickupNumber":"P-0001","status":"RECEIVED","totalAmount":20.50,"version":0}
+
+GET /api/orders/P-0001 -> 200
+  {"items":[{"itemName":"Classic Burger","lineTotal":17.00,"quantity":2,"unitPrice":8.50},{"itemName":"Fries","lineTotal":3.50,"quantity":1,"unitPrice":3.50}],"pickupNumber":"P-0001","status":"RECEIVED"}
+
+GET /orders/status?number=P-0001 -> 200
+  page contains P-0001=True; RECEIVED=True
+
+POST /login (username=chef, password from README demo account; seeded BCrypt hash in PostgreSQL)
+  302 http://localhost:8080/foodtruck/kitchen
+GET /kitchen with chef session -> 200
+  shows P-0001=True; shows Alice=True
+
+7. PostgreSQL SELECT (docker compose exec postgres psql)
+--------------------------------------------------------
+SELECT id, pickup_number, customer_name, status, total_amount, version FROM orders ORDER BY id;
+ id | pickup_number | customer_name |  status  | total_amount | version
+----+---------------+---------------+----------+--------------+---------
+  1 | P-0001        | Alice         | RECEIVED |        20.50 |       0
+(1 row)
+
+SELECT id, order_id, menu_item_id, item_name, unit_price, quantity, line_total FROM order_item ORDER BY id;
+ id | order_id | menu_item_id |   item_name    | unit_price | quantity | line_total
+----+----------+--------------+----------------+------------+----------+------------
+  1 |        1 |            1 | Classic Burger |       8.50 |        2 |      17.00
+  2 |        1 |            4 | Fries          |       3.50 |        1 |       3.50
+(2 rows)
+
+8. Backup and restore check
+---------------------------
+pg_dump exit=0; host backup: 10648 bytes.
+Restored the dump into a scratch database (foodtruck_restore_test): restore exit=0.
+SELECT in scratch database returned: 1 | P-0001 | Alice | RECEIVED | 20.50.
+Scratch database dropped and temporary backup files removed.
+
+9. Dev profile (H2) still works
+-------------------------------
+Command: mvn clean package
+  Tests run: 201, Failures: 0, Errors: 0, Skipped: 0
+  BUILD SUCCESS
+Generated target/classes/META-INF/persistence.xml (dev):
+  <jta-data-source>java:jboss/datasources/ExampleDS</jta-data-source>
+  <property name="hibernate.hbm2ddl.auto" value="create-drop"/>
+  <property name="hibernate.show_sql" value="true"/>
+WildFly restored to pristine config (only ExampleDS; org.postgresql module removed).
+Clean start:
+  2026-12-20 11:56:26,850 INFO WFLYJCA0001: Bound data source [java:jboss/datasources/ExampleDS]
+  2026-12-20 11:56:27,434 INFO WFLYSRV0025: WildFly 41.0.1.Final started in 2303ms
+Deployed dev WAR:
+  2026-12-20 11:56:41,994 INFO WFLYSRV0010: Deployed "foodtruck.war"
+0 ERROR or Exception lines.
+GET /menu -> 200; Burgers=True
+POST /login (chef/kitchen123) -> 302 http://localhost:8080/foodtruck/kitchen
+GET /kitchen -> 200
+
+10. Final local state
+---------------------
+PostgreSQL container stopped with `docker compose stop`; named volume
+projectjeejakarta_foodtruck_pgdata retained. WildFly is running the dev (H2) WAR
+on 127.0.0.1:8080.

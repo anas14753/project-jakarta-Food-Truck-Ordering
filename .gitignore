@@ -36,6 +36,7 @@ out/
 # Secrets, local env, and keystores
 .env
 .env.*
+!.env.example
 *.local.properties
 *.jks
 *.p12

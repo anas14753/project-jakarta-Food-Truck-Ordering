@@ -1,0 +1,29 @@
+# Registers the PostgreSQL JDBC driver and creates the FoodTruckPostgresDS
+# datasource used by the Maven `prod` profile in persistence.xml.
+#
+# Required environment variables (never hard-code credentials here):
+#   POSTGRES_JDBC_JAR  path to the PostgreSQL JDBC driver jar
+#   DB_URL             jdbc:postgresql://127.0.0.1:5432/<database>
+#   DB_USER            database user
+#   DB_PASSWORD        database password
+#
+# Getting the driver jar (pinned version, from Maven Central):
+#   mvn dependency:get -Dartifact=org.postgresql:postgresql:42.7.4 -Dtransitive=false
+#   jar is then in ~/.m2/repository/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
+#   or download:
+#   https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
+#
+# Run against a clean standalone WildFly 41 with the database already created
+# from db/prod/schema.sql and db/prod/seed.sql. The CLI flag
+# --resolve-parameter-values makes jboss-cli expand the ${env.*} references
+# before it sends or runs each command:
+#   jboss-cli.bat --connect --resolve-parameter-values --file=deploy/wildfly-postgres.cli
+
+# 1. Install the PostgreSQL driver as the module org.postgresql.
+module add --name=org.postgresql --resources=${env.POSTGRES_JDBC_JAR} --dependencies=java.logging,java.naming,java.security.jgss,java.sql,java.transaction.xa,java.xml
+
+# 2. Register the JDBC driver in the datasources subsystem.
+/subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-class-name=org.postgresql.Driver,driver-xa-datasource-class-name=org.postgresql.xa.PGXADataSource)
+
+# 3. Create the datasource used by persistence.xml (hbm2ddl.auto=validate).
+/subsystem=datasources/data-source=FoodTruckPostgresDS:add(jndi-name=java:jboss/datasources/FoodTruckPostgresDS,driver-name=postgresql,connection-url=${env.DB_URL},user-name=${env.DB_USER},password=${env.DB_PASSWORD},min-pool-size=2,max-pool-size=10,validate-on-match=true,background-validation=false)
