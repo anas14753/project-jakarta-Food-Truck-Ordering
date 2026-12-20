@@ -2,6 +2,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="ft" uri="http://foodtruck.example/functions" %>
 <c:set var="pageTitle" value="Kitchen Dashboard" />
 <c:set var="metaRefresh" value="15" />
 <%@ include file="/WEB-INF/views/fragments/header.jspf" %>
@@ -51,7 +52,10 @@
                             <td>
                                 <ul class="order-items">
                                     <c:forEach var="item" items="${order.items}">
-                                        <li><c:out value="${item.itemName}" /> &times; <c:out value="${item.quantity}" /></li>
+                                        <li class="kitchen-item">
+                                            <img class="kitchen-thumb" src="${pageContext.request.contextPath}${ft:imagePath(item.itemName, pageContext.servletContext)}" alt="${fn:escapeXml(item.itemName)}" width="800" height="600" loading="lazy">
+                                            <span><c:out value="${item.itemName}" /> &times; <c:out value="${item.quantity}" /></span>
+                                        </li>
                                     </c:forEach>
                                 </ul>
                             </td>

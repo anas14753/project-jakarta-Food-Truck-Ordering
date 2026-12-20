@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="ft" uri="http://foodtruck.example/functions" %>
 <c:set var="pageTitle" value="Menu" />
 <%@ include file="/WEB-INF/views/fragments/header.jspf" %>
 <div class="page-heading">
@@ -20,6 +22,9 @@
         <div class="item-grid">
             <c:forEach var="item" items="${category.items}">
                 <article class="item-card">
+                    <div class="item-media">
+                        <img class="item-image${item.available ? '' : ' is-unavailable'}" src="${pageContext.request.contextPath}${ft:imagePath(item.name, pageContext.servletContext)}" alt="${fn:escapeXml(item.name)}" width="800" height="600" loading="lazy">
+                    </div>
                     <div class="item-card-head">
                         <h3><c:out value="${item.name}" /></h3>
                         <c:choose>

@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="ft" uri="http://foodtruck.example/functions" %>
 <c:set var="pageTitle" value="Your Cart" />
 <%@ include file="/WEB-INF/views/fragments/header.jspf" %>
 <div class="page-heading">
@@ -37,7 +39,12 @@
                 <tbody>
                     <c:forEach var="line" items="${cartView.lines}">
                         <tr>
-                            <td><c:out value="${line.name}" /></td>
+                            <td>
+                                <div class="cart-item">
+                                    <img class="cart-thumb" src="${pageContext.request.contextPath}${ft:imagePath(line.name, pageContext.servletContext)}" alt="${fn:escapeXml(line.name)}" width="800" height="600" loading="lazy">
+                                    <span><c:out value="${line.name}" /></span>
+                                </div>
+                            </td>
                             <td>$<fmt:formatNumber value="${line.unitPrice}" minFractionDigits="2" maxFractionDigits="2" /></td>
                             <td>
                                 <div class="inline-actions">
