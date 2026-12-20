@@ -254,4 +254,40 @@ class AuthFilterTest {
         verify(chain).doFilter(request, response);
         verify(request, never()).getParameter("csrfToken");
     }
+
+    @Test
+    void kitchenCanReadKitchenQueue() throws Exception {
+        request("GET", "/api/kitchen/queue");
+        loggedInAs("KITCHEN");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void adminCannotReadKitchenQueue() throws Exception {
+        request("GET", "/api/kitchen/queue");
+        loggedInAs("ADMIN");
+        StringWriter body = captureJsonResponse();
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        assertEquals("{\"error\":\"Insufficient role.\"}", body.toString());
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void adminCannotPatchOrderStatus() throws Exception {
+        request("PATCH", "/api/orders/5/status");
+        loggedInAs("ADMIN");
+        StringWriter body = captureJsonResponse();
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        assertEquals("{\"error\":\"Insufficient role.\"}", body.toString());
+        verifyNoInteractions(chain);
+    }
 }

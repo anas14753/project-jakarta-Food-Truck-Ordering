@@ -21,6 +21,7 @@
         <h2.version>2.3.232</h2.version>
         <hibernate.version>7.4.18.Final</hibernate.version>
         <yasson.version>3.0.5</yasson.version>
+        <resteasy.version>7.0.3.Final</resteasy.version>
     </properties>
 
     <dependencies>
@@ -73,6 +74,14 @@
             <groupId>org.eclipse</groupId>
             <artifactId>yasson</artifactId>
             <version>${yasson.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Test-only JAX-RS runtime so unit tests can build Response objects
+             (status, Location header, JSON entity). WildFly supplies this at runtime. -->
+        <dependency>
+            <groupId>org.jboss.resteasy</groupId>
+            <artifactId>resteasy-core</artifactId>
+            <version>${resteasy.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
