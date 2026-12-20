@@ -37,6 +37,7 @@ public class CartServlet extends HttpServlet {
             throws ServletException, IOException {
         HttpSession session = request.getSession();
         Cart cart = getOrCreateCart(session);
+        AuthSession.csrfToken(request, true);
 
         request.setAttribute("cartView", cartService.getCart(cart));
 

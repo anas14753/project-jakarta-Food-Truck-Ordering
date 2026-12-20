@@ -46,7 +46,7 @@ public class OrderConfirmationServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + OrderServlet.STATUS_PATH + "?number=" + encoded);
             return;
         }
-        request.setAttribute("order", order);
+        request.setAttribute("order", new PublicOrderView(order));
         request.getRequestDispatcher(VIEW).forward(request, response);
     }
 }

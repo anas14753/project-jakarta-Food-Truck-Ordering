@@ -2,6 +2,7 @@ package com.foodtruck.web;
 
 import com.foodtruck.entity.User;
 import com.foodtruck.service.AuthService;
+import com.foodtruck.service.LoginAttemptService;
 import jakarta.inject.Inject;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -23,12 +24,20 @@ public class LoginServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     static final String VIEW = "/WEB-INF/views/login.jsp";
+    static final int TOO_MANY_REQUESTS = 429;
 
     @Inject
     private AuthService authService;
 
+    @Inject
+    private LoginAttemptService loginAttemptService;
+
     void setAuthService(AuthService authService) {
         this.authService = authService;
+    }
+
+    void setLoginAttemptService(LoginAttemptService loginAttemptService) {
+        this.loginAttemptService = loginAttemptService;
     }
 
     @Override
@@ -55,14 +64,25 @@ public class LoginServlet extends HttpServlet {
         }
         String username = request.getParameter("username");
         String password = request.getParameter("password");
+        if (loginAttemptService.isLocked(username)) {
+            response.setStatus(TOO_MANY_REQUESTS);
+            response.setHeader("Retry-After", "60");
+            request.setAttribute("error", "Too many failed login attempts. Please try again later.");
+            request.setAttribute("username", username == null ? "" : username.trim());
+            request.setAttribute("csrfToken", AuthSession.csrfToken(request, true));
+            request.getRequestDispatcher(VIEW).forward(request, response);
+            return;
+        }
         User user = authService.authenticate(username, password);
         if (user == null) {
+            loginAttemptService.recordFailure(username);
             request.setAttribute("error", "Invalid username or password.");
             request.setAttribute("username", username == null ? "" : username.trim());
             request.setAttribute("csrfToken", AuthSession.csrfToken(request, true));
             request.getRequestDispatcher(VIEW).forward(request, response);
             return;
         }
+        loginAttemptService.reset(username);
 
         HttpSession oldSession = request.getSession(false);
         if (oldSession != null) {

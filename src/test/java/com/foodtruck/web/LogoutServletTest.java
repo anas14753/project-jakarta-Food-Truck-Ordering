@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,13 +48,11 @@ class LogoutServletTest {
     }
 
     @Test
-    void getAlsoLogsOutAndRedirectsToLogin() throws Exception {
-        when(request.getSession(false)).thenReturn(session);
-        when(request.getContextPath()).thenReturn("/foodtruck");
-
+    void getDoesNotLogOutAndReturnsMethodNotAllowed() throws Exception {
         servlet.doGet(request, response);
 
-        verify(session).invalidate();
-        verify(response).sendRedirect("/foodtruck/login?loggedOut=1");
+        verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Logout requires POST.");
+        verify(request, never()).getSession(false);
+        verify(session, never()).invalidate();
     }
 }

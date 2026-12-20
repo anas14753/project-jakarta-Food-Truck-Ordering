@@ -16,7 +16,7 @@ public class LogoutServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        logout(request, response);
+        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Logout requires POST.");
     }
 
     @Override

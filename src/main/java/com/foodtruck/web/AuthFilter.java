@@ -60,22 +60,27 @@ public class AuthFilter implements Filter {
         boolean kitchenPage = isPathOrSubpath(path, "/kitchen");
         boolean adminPage = isPathOrSubpath(path, "/admin");
         boolean logout = path.equals("/logout");
-        if (!kitchenPage && !adminPage && !logout) {
+        boolean cartPage = path.equals("/cart");
+        boolean orderPage = path.equals("/orders");
+        boolean requiresAuth = kitchenPage || adminPage || logout;
+        if (!requiresAuth && !cartPage && !orderPage) {
             chain.doFilter(request, response);
             return;
         }
 
-        if (!AuthSession.isAuthenticated(request)) {
-            response.sendRedirect(contextPath + "/login");
-            return;
-        }
-        if (adminPage && !AuthSession.hasAnyRole(request, Role.ADMIN)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Administrator role required.");
-            return;
-        }
-        if (kitchenPage && !AuthSession.hasAnyRole(request, Role.KITCHEN, Role.ADMIN)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Kitchen role required.");
-            return;
+        if (requiresAuth) {
+            if (!AuthSession.isAuthenticated(request)) {
+                response.sendRedirect(contextPath + "/login");
+                return;
+            }
+            if (adminPage && !AuthSession.hasAnyRole(request, Role.ADMIN)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Administrator role required.");
+                return;
+            }
+            if (kitchenPage && !AuthSession.hasAnyRole(request, Role.KITCHEN, Role.ADMIN)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Kitchen role required.");
+                return;
+            }
         }
         if (isStateChanging(method) && !AuthSession.isValidCsrf(request)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or missing CSRF token.");

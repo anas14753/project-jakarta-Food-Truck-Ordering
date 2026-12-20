@@ -83,12 +83,12 @@ public class OrderResource {
 
     @GET
     @Path("/{number}")
-    public OrderDto getOrder(@PathParam("number") String pickupNumber) {
+    public PublicOrderDto getOrder(@PathParam("number") String pickupNumber) {
         Order order = orderService.findByPickupNumber(pickupNumber);
         if (order == null) {
             throw new NotFoundException("Order " + pickupNumber + " was not found.");
         }
-        return OrderDto.from(order);
+        return PublicOrderDto.from(order);
     }
 
     @PATCH

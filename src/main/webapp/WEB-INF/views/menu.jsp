@@ -89,6 +89,7 @@
                             <c:choose>
                                 <c:when test="${item.available}">
                                     <form method="post" action="${pageContext.request.contextPath}/cart">
+                                        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                         <input type="hidden" name="action" value="add">
                                         <input type="hidden" name="itemId" value="${item.id}">
                                         <input type="number" name="quantity" min="1" max="20" value="1" aria-label="Quantity">

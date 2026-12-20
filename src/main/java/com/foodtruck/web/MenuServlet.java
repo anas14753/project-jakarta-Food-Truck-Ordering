@@ -28,6 +28,7 @@ public class MenuServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setAttribute("categories", menuService.getMenuByCategory());
+        AuthSession.csrfToken(request, true);
         request.getRequestDispatcher(VIEW).forward(request, response);
     }
 }

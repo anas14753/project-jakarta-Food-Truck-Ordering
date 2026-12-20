@@ -26,7 +26,7 @@ There are no customer accounts. Customers order anonymously with a session cart.
 - CSRF header name: **none**. The API uses the `JSESSIONID` session cookie and does not require a CSRF field or header.
 - Login CSRF: `GET /login` returns a hidden `csrfToken` field. Send that value with the login form POST.
 - A successful login invalidates the old session and creates a new session ID (new `JSESSIONID`), then redirects `302` to `/foodtruck/kitchen`.
-- Logout is implemented as both `POST /logout` and `GET /logout`; the HTML logout forms use `POST` with a hidden `csrfToken` field.
+- Logout is `POST /logout` only; the HTML logout forms use `POST` with a hidden `csrfToken` field. `GET /logout` returns `405` and never logs the user out.
 
 ## HTML pages and form fields
 
@@ -35,8 +35,8 @@ There are no customer accounts. Customers order anonymously with a session cart.
 | Page/action | Method | URL | Fields / notes |
 | --- | --- | --- | --- |
 | Staff login page | GET | `/login` | Renders hidden `csrfToken`; no authentication required. |
-| Staff login submit | POST | `/login` | `username`, `password`, `csrfToken` (all form-urlencoded). Failure returns `200` login page with `Invalid username or password.`; success returns `302` to `/kitchen`. |
-| Logout | POST | `/logout` | `csrfToken` (hidden field in the kitchen/admin logout forms). `GET /logout` also exists and logs out immediately. |
+| Staff login submit | POST | `/login` | `username`, `password`, `csrfToken` (all form-urlencoded). Failure returns `200` login page with `Invalid username or password.`; after 5 failures for the same username, further attempts return `429` with `Retry-After: 60` and a generic lockout message for 1 minute; success returns `302` to `/kitchen`. |
+| Logout | POST | `/logout` | `csrfToken` (hidden field in the kitchen/admin logout forms). `GET /logout` returns `405 Method Not Allowed` and does not change the session. |
 
 ### Public menu and cart
 
@@ -44,18 +44,18 @@ There are no customer accounts. Customers order anonymously with a session cart.
 | --- | --- | --- | --- |
 | Home | GET | `/` or `/home` | Public page. |
 | Public menu | GET | `/menu` | Public page. Available items render add-to-cart forms. |
-| Add to cart | POST | `/cart` | `action=add`, `itemId`, `quantity` (1 to 20). Currently no `csrfToken` field in the menu form. |
+| Add to cart | POST | `/cart` | `csrfToken` (hidden field in the menu form), `action=add`, `itemId`, `quantity` (1 to 20). Missing/invalid `csrfToken` returns `403`. |
 | View cart | GET | `/cart` | Public page; shows `cartView` and checkout form when non-empty. |
-| Update cart quantity | POST | `/cart` | `action=update`, `itemId`, `quantity`. Currently no `csrfToken` field in the cart form. |
-| Remove cart item | POST | `/cart` | `action=remove`, `itemId`. Currently no `csrfToken` field in the cart form. |
-| Place order | POST | `/orders` | Field `customerName` (optional, max 100 characters); uses the session cart. Currently no `csrfToken` field in the checkout form. Success redirects to `/orders/confirmation?number=<pickupNumber>`; an empty/invalid cart redirects to `/cart` with a message. |
+| Update cart quantity | POST | `/cart` | `csrfToken`, `action=update`, `itemId`, `quantity`. |
+| Remove cart item | POST | `/cart` | `csrfToken`, `action=remove`, `itemId`. |
+| Place order | POST | `/orders` | `csrfToken` (hidden field in the checkout form) and optional `customerName` (max 100 characters); uses the session cart. Missing/invalid `csrfToken` returns `403`. Success redirects to `/orders/confirmation?number=<pickupNumber>`; an empty/invalid cart redirects to `/cart` with a message. |
 
 ### Order status and confirmation
 
 | Page/action | Method | URL | Parameter / notes |
 | --- | --- | --- | --- |
-| Order status lookup | GET | `/orders/status` | Query parameter `number` (pickup number, for example `P-0001`). Also works with no parameter and shows the lookup form. Unknown number renders the page with `No order found for pickup number "...".` |
-| Order confirmation | GET | `/orders/confirmation` | Query parameter `number` (pickup number). Public page showing pickup number, name (if provided), status, items, prices and total. |
+| Order status lookup | GET | `/orders/status` | Query parameter `number` (pickup number, for example `P-0001`). Also works with no parameter and shows the lookup form. Unknown number renders the page with `No order found for pickup number "...".` A found order shows only pickup number, status and items/prices (no customer name, total or internal id). |
+| Order confirmation | GET | `/orders/confirmation` | Query parameter `number` (pickup number). Public page showing only pickup number, status and items/prices (no customer name, total or internal id). |
 
 ### Kitchen (KITCHEN or ADMIN page access)
 
@@ -89,7 +89,7 @@ All API endpoints return JSON (`Content-Type: application/json`). Error bodies h
 | --- | --- | --- | --- |
 | GET | `/api/menu` | Public | Returns categories with `items` (including unavailable items). |
 | POST | `/api/orders` | Public | JSON body: `{"customerName":"Alice","items":[{"itemId":1,"quantity":2},{"itemId":4,"quantity":1}]}`. `customerName` is optional; `items` is required and non-empty. Success returns `201 Created`, a `Location` header such as `http://localhost:8080/foodtruck/api/orders/P-0001`, and the created order DTO. |
-| GET | `/api/orders/{number}` | Public | Path parameter `number` is the pickup number, for example `/api/orders/P-0001`. Unknown number returns `404` JSON. Public response fields include `id`, `pickupNumber`, `customerName`, `status`, `version`, `totalAmount`, and `items`. |
+| GET | `/api/orders/{number}` | Public | Path parameter `number` is the pickup number, for example `/api/orders/P-0001`. Unknown number returns `404` JSON. Public response fields are only `pickupNumber`, `status`, and `items` (no `id`, `customerName`, `version` or `totalAmount`). |
 | PATCH | `/api/orders/{id}/status` | KITCHEN session only | Path parameter `id` is the numeric order id (for example `/api/orders/1/status`). JSON body: `{"status":"READY","version":1}`. `status` must be one of `RECEIVED`, `PREPARING`, `READY`, `COLLECTED`, `CANCELLED`; `version` is required. Illegal/stale transitions return `409`; malformed/validation errors return `400`; unknown order returns `404`; anonymous returns `401`; ADMIN gets `403`. |
 | GET | `/api/kitchen/queue` | KITCHEN session only | Returns active orders oldest first. Anonymous returns `401` JSON; ADMIN gets `403` JSON. |
 
@@ -114,4 +114,7 @@ Real seeded values used by the tests: item id `1` is `Classic Burger` (available
 - KITCHEN session on `/admin` returns `403`.
 - ADMIN session on `/api/kitchen/queue` and the status PATCH returns `403` JSON. (ADMIN can still open the `/kitchen` page because the page filter allows KITCHEN or ADMIN.)
 - Direct browsing under `/WEB-INF/` is forbidden by the servlet container (`404`).
-- Login currently has no rate-limit/lockout response; cart and checkout currently have no CSRF token field; `GET /logout` currently logs out.
+- Login locks a username for 1 minute after 5 failed attempts; during the lockout attempts return `429` with `Retry-After: 60` and a generic message. A successful login clears the counter.
+- Cart and checkout forms (`POST /cart`, `POST /orders`) require the session `csrfToken`; missing/invalid tokens return `403`.
+- `GET /logout` returns `405`; only `POST /logout` with a valid `csrfToken` logs out.
+- Public pickup lookup (web pages and `GET /api/orders/{number}`) exposes only pickup number, status and items/prices; it never returns the customer name or internal order id.

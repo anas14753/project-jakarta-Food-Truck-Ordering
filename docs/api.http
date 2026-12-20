@@ -39,6 +39,7 @@ Accept: application/json
 }
 
 ### 3. Look up an order by pickup number - 200
+# Returns only pickupNumber, status and items (no customerName, id, version or totalAmount).
 GET {{baseUrl}}/api/orders/P-0001
 Accept: application/json
 
@@ -102,7 +103,7 @@ Accept: application/json
 Cookie: JSESSIONID=<kitchen-session-id>
 
 ### 12. Move RECEIVED -> PREPARING as KITCHEN - 200
-# Use the id and version returned by POST /api/orders or GET /api/orders/{number}.
+# Use the id and version returned by POST /api/orders.
 PATCH {{baseUrl}}/api/orders/1/status
 Content-Type: application/json
 Accept: application/json

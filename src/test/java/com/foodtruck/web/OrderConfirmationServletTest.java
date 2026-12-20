@@ -1,15 +1,24 @@
 package com.foodtruck.web;
 
+import com.foodtruck.entity.MenuItem;
 import com.foodtruck.entity.Order;
+import com.foodtruck.entity.OrderItem;
+import com.foodtruck.entity.OrderStatus;
 import com.foodtruck.service.OrderService;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,16 +46,30 @@ class OrderConfirmationServletTest {
     }
 
     @Test
-    void doGetWithKnownNumberSetsOrderAndForwards() throws Exception {
+    void doGetWithKnownNumberSetsPublicViewAndForwards() throws Exception {
+        MenuItem fries = new MenuItem();
+        fries.setId(4L);
+        fries.setName("Fries");
+        fries.setPrice(new BigDecimal("3.50"));
         Order order = new Order();
+        order.setId(78L);
         order.setPickupNumber("P-0007");
+        order.setCustomerName("Alice");
+        order.setStatus(OrderStatus.READY);
+        order.addItem(new OrderItem(fries, 1));
         when(request.getParameter("number")).thenReturn("P-0007");
         when(orderService.findByPickupNumber("P-0007")).thenReturn(order);
         when(request.getRequestDispatcher(OrderConfirmationServlet.VIEW)).thenReturn(dispatcher);
 
         servlet().doGet(request, response);
 
-        verify(request).setAttribute("order", order);
+        ArgumentCaptor<Object> orderCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(request).setAttribute(eq("order"), orderCaptor.capture());
+        PublicOrderView view = assertInstanceOf(PublicOrderView.class, orderCaptor.getValue());
+        assertEquals("P-0007", view.getPickupNumber());
+        assertEquals(OrderStatus.READY, view.getStatus());
+        assertEquals(1, view.getItems().size());
+        assertEquals("Fries", view.getItems().get(0).getItemName());
         verify(dispatcher).forward(request, response);
     }
 

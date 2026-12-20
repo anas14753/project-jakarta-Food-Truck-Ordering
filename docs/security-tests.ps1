@@ -7,7 +7,7 @@ Step 10b security tests for the local Food Truck app.
 - Covers the 8 checklist items from AGENTS.md Step 10b:
   authentication bypass, IDOR on pickup numbers, XSS on customer name,
   CSRF without token, session fixation, stack trace probes, basic SQL injection
-  probes, and login brute force with 5 wrong passwords.
+  probes, and login brute force with lockout after 5 wrong passwords.
 - Prints PASS/FAIL for each check with HTTP status and reason, and writes
   everything to docs/security-results.txt next to this script.
 
@@ -339,16 +339,14 @@ try {
 
             $r = Invoke-Http -CurlArgs @("-X", "GET", ($BaseUrl + "/orders/status?number=$xssPickup"))
             $hasRaw = $r.Body.Contains($xssName)
-            $hasEscaped = $r.Body.Contains($xssEscaped)
-            $ok = ($r.Status -eq 200 -and -not $hasRaw -and $hasEscaped)
-            $reason = if ($ok) { "Customer name escaped on status page" } elseif ($hasRaw) { "Raw script payload rendered on status page" } else { "Escaped probe not found on status page" }
+            $ok = ($r.Status -eq 200 -and -not $hasRaw)
+            $reason = if ($ok) { "Public status page omits customer name; no raw XSS payload" } elseif ($hasRaw) { "Raw script payload rendered on status page" } else { "Expected 200 public status page without raw payload" }
             Add-Check "XSS-02" "Stored customer name on /orders/status" ([string]$r.Status) $ok $reason
 
             $r = Invoke-Http -CurlArgs @("-X", "GET", ($BaseUrl + "/orders/confirmation?number=$xssPickup"))
             $hasRaw = $r.Body.Contains($xssName)
-            $hasEscaped = $r.Body.Contains($xssEscaped)
-            $ok = ($r.Status -eq 200 -and -not $hasRaw -and $hasEscaped)
-            $reason = if ($ok) { "Customer name escaped on confirmation page" } elseif ($hasRaw) { "Raw script payload rendered on confirmation page" } else { "Escaped probe not found on confirmation page" }
+            $ok = ($r.Status -eq 200 -and -not $hasRaw)
+            $reason = if ($ok) { "Public confirmation page omits customer name; no raw XSS payload" } elseif ($hasRaw) { "Raw script payload rendered on confirmation page" } else { "Expected 200 public confirmation page without raw payload" }
             Add-Check "XSS-03" "Stored customer name on /orders/confirmation" ([string]$r.Status) $ok $reason
         } else {
             Add-Check "XSS-01" "Stored customer name on /kitchen" ([string]$xssCreate.Status) $false "Could not create XSS probe order"
@@ -534,49 +532,49 @@ try {
             Add-Check "SQLI-03" "SQLi payload in login username" ([string]$sqliPage.Status) $false "Could not read /login csrfToken"
         }
 
-        # 8. Brute force on login with 5 wrong passwords (run last so a future lockout cannot disturb other tests)
-        Write-Section "Brute force on login (5 wrong passwords)"
+        # 8. Brute force on login: 5 wrong passwords, then the 6th attempt must be throttled.
+        # A throwaway username avoids locking the demo chef account during the test run.
+        Write-Section "Brute force on login (lockout after 5 wrong passwords)"
         $bruteJar = Join-Path $TempRoot "brute-force.cookies"
         Remove-Item -LiteralPath $bruteJar -Force -ErrorAction SilentlyContinue
         $brutePage = Invoke-Http -CurlArgs @("-X", "GET", "-c", $bruteJar, ($BaseUrl + "/login"))
         $bruteCsrf = Get-CsrfToken $brutePage.Body
         if ($bruteCsrf) {
-            $statuses = @()
-            $lastResponse = $null
+            $bruteUsername = "lockout-probe"
+            $failStatuses = @()
             $badLoginSucceeded = $false
-            $throttled = $false
             for ($attempt = 1; $attempt -le 5; $attempt++) {
                 $badPassword = "WrongPassword$attempt"
                 $response = Invoke-Http -CurlArgs @(
                     "-X", "POST", "-b", $bruteJar, "-c", $bruteJar, ($BaseUrl + "/login"),
-                    "--data-urlencode", "username=chef",
+                    "--data-urlencode", "username=$bruteUsername",
                     "--data-urlencode", "password=$badPassword",
                     "--data-urlencode", "csrfToken=$bruteCsrf"
                 )
-                $lastResponse = $response
-                $statuses += [string]$response.Status
+                $failStatuses += [string]$response.Status
                 $loc = Get-LocationHeader $response.Headers
                 if ($response.Status -eq 302 -and $loc -and $loc.Contains("/kitchen")) {
                     $badLoginSucceeded = $true
                 }
-                if ($response.Status -eq 429 -or $response.Status -eq 423) {
-                    $throttled = $true
-                }
-                if ($response.Body -match '(?i)(too many attempts|rate limit|temporarily locked|try again later)') {
-                    $throttled = $true
-                }
             }
-            $statusList = $statuses -join ","
+            $statusList = $failStatuses -join ","
             $ok = -not $badLoginSucceeded
             $reason = if ($ok) { "All 5 wrong passwords rejected; no /kitchen redirect" } else { "A wrong password redirected to /kitchen" }
             Add-Check "BRUTE-01" "Five wrong passwords are rejected" $statusList $ok $reason
 
+            $throttleResponse = Invoke-Http -CurlArgs @(
+                "-X", "POST", "-b", $bruteJar, "-c", $bruteJar, ($BaseUrl + "/login"),
+                "--data-urlencode", "username=$bruteUsername",
+                "--data-urlencode", "password=WrongPassword6",
+                "--data-urlencode", "csrfToken=$bruteCsrf"
+            )
+            $throttled = ($throttleResponse.Status -eq 429 -or $throttleResponse.Status -eq 423 -or $throttleResponse.Body -match '(?i)(too many|rate limit|temporarily locked|try again later)')
             $ok = $throttled
-            $reason = if ($ok) { "Throttling/lockout response observed within 5 failures" } else { "All five failed logins returned HTTP 200; no throttling or lockout observed" }
-            Add-Check "BRUTE-02" "Login throttling starts within 5 failures" $statusList $ok $reason
+            $reason = if ($ok) { "6th attempt throttled after 5 failures for that username" } else { "6th failed login was not throttled (HTTP $($throttleResponse.Status))" }
+            Add-Check "BRUTE-02" "Login throttling starts after 5 failures" ([string]$throttleResponse.Status) $ok $reason
         } else {
             Add-Check "BRUTE-01" "Five wrong passwords are rejected" ([string]$brutePage.Status) $false "Could not read /login csrfToken"
-            Add-Check "BRUTE-02" "Login throttling starts within 5 failures" ([string]$brutePage.Status) $false "Could not read /login csrfToken"
+            Add-Check "BRUTE-02" "Login throttling starts after 5 failures" ([string]$brutePage.Status) $false "Could not read /login csrfToken"
         }
     }
 

@@ -103,9 +103,6 @@
         <c:if test="${not empty order}">
             <section class="summary">
                 <p>Pickup number: <strong><c:out value="${order.pickupNumber}" /></strong></p>
-                <c:if test="${not empty order.customerName}">
-                    <p>Name: <c:out value="${order.customerName}" /></p>
-                </c:if>
                 <p>Current status: <span class="status"><c:out value="${order.status}" /></span></p>
             </section>
 
@@ -128,12 +125,6 @@
                         </tr>
                     </c:forEach>
                 </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="3">Total</td>
-                        <td>$<fmt:formatNumber value="${order.totalAmount}" minFractionDigits="2" maxFractionDigits="2" /></td>
-                    </tr>
-                </tfoot>
             </table>
 
             <p class="links"><a href="${pageContext.request.contextPath}/menu">Back to menu</a></p>
