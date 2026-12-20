@@ -6,7 +6,7 @@ import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 
 /**
- * Authenticates a username/password pair against the stored PBKDF2 hash.
+ * Authenticates a username/password pair against the stored BCrypt hash.
  * Returns {@code null} for blank input, unknown users, or wrong passwords so
  * callers show the same generic login error in every failure case.
  */

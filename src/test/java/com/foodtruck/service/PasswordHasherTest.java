@@ -2,6 +2,7 @@ package com.foodtruck.service;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -11,12 +12,17 @@ class PasswordHasherTest {
 
     private final PasswordHasher hasher = new PasswordHasher();
 
+    private static int costOf(String hash) {
+        return Integer.parseInt(hash.split("\\$")[2]);
+    }
+
     @Test
-    void hashUsesPbkdf2FormatAndVerifiesCorrectPassword() {
+    void hashUsesBcryptWithCostAtLeastTenAndVerifiesCorrectPassword() {
         String hash = hasher.hash("secret123");
 
-        assertTrue(hash.startsWith("pbkdf2_sha256$120000$"));
-        assertTrue(hash.split("\\$").length == 4);
+        assertTrue(hash.startsWith("$2a$12$"));
+        assertEquals(60, hash.length());
+        assertTrue(costOf(hash) >= 10);
         assertTrue(hasher.matches("secret123", hash));
         assertFalse(hasher.matches("secret124", hash));
     }
@@ -38,6 +44,14 @@ class PasswordHasherTest {
     }
 
     @Test
+    void hashRejectsPasswordsLongerThan72Utf8Bytes() {
+        String tooLong = "a".repeat(73);
+
+        assertThrows(IllegalArgumentException.class, () -> hasher.hash(tooLong));
+        assertFalse(hasher.matches(tooLong, hasher.hash("pw")));
+    }
+
+    @Test
     void matchesReturnsFalseForNullOrMalformedStoredHashes() {
         String valid = hasher.hash("pw");
 
@@ -46,8 +60,7 @@ class PasswordHasherTest {
         assertFalse(hasher.matches("pw", ""));
         assertFalse(hasher.matches("pw", "plain-text"));
         assertFalse(hasher.matches("pw", "bcrypt$10$salt$hash"));
-        assertFalse(hasher.matches("pw", "pbkdf2_sha256$notanumber$c2FsdA==$aGFzaA=="));
-        assertFalse(hasher.matches("pw", "pbkdf2_sha256$120000$!!!$aGFzaA=="));
-        assertFalse(hasher.matches("pw", "pbkdf2_sha256$120000$c2FsdA==$c2hvcnQ="));
+        assertFalse(hasher.matches("pw", "pbkdf2_sha256$120000$c2FsdA==$aGFzaA=="));
+        assertFalse(hasher.matches("pw", "$2a$12$not-a-valid-bcrypt-hash"));
     }
 }
