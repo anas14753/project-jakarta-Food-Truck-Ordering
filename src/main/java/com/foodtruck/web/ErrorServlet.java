@@ -1,7 +1,6 @@
 package com.foodtruck.web;
 
 import jakarta.servlet.RequestDispatcher;
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -9,6 +8,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Single container error page for uncaught errors and {@code sendError} calls.
@@ -19,10 +20,12 @@ import java.io.IOException;
  * paths get a JSON body {@code {"error":"..."}}; web pages get a small HTML
  * page. Exception details are written only to the server log.</p>
  */
-@WebServlet(name = "ErrorServlet", urlPatterns = {"/error"})
+@WebServlet(name = "ErrorServlet", urlPatterns = {WebPaths.ERROR})
 public class ErrorServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
+    private static final int MAX_ERROR_STATUS = 599;
+    private static final Logger LOG = Logger.getLogger(ErrorServlet.class.getName());
 
     static final String VIEW = "/WEB-INF/views/error.jsp";
     static final String STATUS_ATTRIBUTE = "errorStatus";
@@ -37,20 +40,15 @@ public class ErrorServlet extends HttpServlet {
 
         Object exception = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
         if (exception instanceof Throwable throwable) {
-            ServletContext context = request.getServletContext();
-            if (context != null) {
-                context.log("Request failed with HTTP " + status + " for " + uri, throwable);
-            }
+            LOG.log(Level.SEVERE, "Request failed with HTTP " + status + " for " + uri, throwable);
         }
 
-        response.setStatus(status);
         if (isApiPath(request, uri)) {
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write("{\"error\":\"" + message + "\"}");
+            JsonErrorWriter.write(response, status, message);
             return;
         }
 
+        response.setStatus(status);
         request.setAttribute(STATUS_ATTRIBUTE, status);
         request.setAttribute(MESSAGE_ATTRIBUTE, message);
         request.getRequestDispatcher(VIEW).forward(request, response);
@@ -58,7 +56,9 @@ public class ErrorServlet extends HttpServlet {
 
     private static int resolveStatus(HttpServletRequest request) {
         Object value = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
-        if (value instanceof Integer status && status >= 400 && status <= 599) {
+        if (value instanceof Integer status
+                && status >= HttpServletResponse.SC_BAD_REQUEST
+                && status <= MAX_ERROR_STATUS) {
             return status;
         }
         return HttpServletResponse.SC_NOT_FOUND;
@@ -66,13 +66,14 @@ public class ErrorServlet extends HttpServlet {
 
     private static String messageFor(int status) {
         return switch (status) {
-            case 400 -> "Bad request.";
-            case 401 -> "Authentication required.";
-            case 403 -> "Access denied.";
-            case 404 -> "Not found.";
-            case 405 -> "Method not allowed.";
-            case 409 -> "Conflict.";
-            default -> status >= 500 ? "Something went wrong." : "Request failed.";
+            case HttpServletResponse.SC_BAD_REQUEST -> "Bad request.";
+            case HttpServletResponse.SC_UNAUTHORIZED -> "Authentication required.";
+            case HttpServletResponse.SC_FORBIDDEN -> "Access denied.";
+            case HttpServletResponse.SC_NOT_FOUND -> "Not found.";
+            case HttpServletResponse.SC_METHOD_NOT_ALLOWED -> "Method not allowed.";
+            case HttpServletResponse.SC_CONFLICT -> "Conflict.";
+            default -> status >= HttpServletResponse.SC_INTERNAL_SERVER_ERROR
+                    ? "Something went wrong." : "Request failed.";
         };
     }
 
@@ -93,6 +94,6 @@ public class ErrorServlet extends HttpServlet {
         if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
             path = uri.substring(contextPath.length());
         }
-        return path.equals("/api") || path.startsWith("/api/");
+        return path.equals(WebPaths.API_ROOT) || path.startsWith(WebPaths.API_PREFIX);
     }
 }

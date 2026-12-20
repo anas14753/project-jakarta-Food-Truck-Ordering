@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
  * Confirmation page shown right after a successful order placement:
  * GET /orders/confirmation?number=P-0001.
  */
-@WebServlet(name = "OrderConfirmationServlet", urlPatterns = {"/orders/confirmation"})
+@WebServlet(name = "OrderConfirmationServlet", urlPatterns = {WebPaths.ORDER_CONFIRMATION})
 public class OrderConfirmationServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -36,14 +36,14 @@ public class OrderConfirmationServlet extends HttpServlet {
             throws ServletException, IOException {
         String rawNumber = request.getParameter("number");
         if (rawNumber == null || rawNumber.isBlank()) {
-            response.sendRedirect(request.getContextPath() + OrderServlet.STATUS_PATH);
+            response.sendRedirect(request.getContextPath() + WebPaths.ORDER_STATUS);
             return;
         }
         String number = rawNumber.trim();
         Order order = orderService.findByPickupNumber(number);
         if (order == null) {
             String encoded = URLEncoder.encode(number, StandardCharsets.UTF_8);
-            response.sendRedirect(request.getContextPath() + OrderServlet.STATUS_PATH + "?number=" + encoded);
+            response.sendRedirect(request.getContextPath() + WebPaths.ORDER_STATUS + "?number=" + encoded);
             return;
         }
         request.setAttribute("order", new PublicOrderView(order));

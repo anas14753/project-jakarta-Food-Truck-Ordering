@@ -19,7 +19,7 @@ import java.io.IOException;
  * input or redirecting to /admin on success (Post/Redirect/Get).
  */
 @WebServlet(name = "AdminCategoryServlet",
-        urlPatterns = {"/admin/categories/new", "/admin/categories/edit"})
+        urlPatterns = {WebPaths.ADMIN_CATEGORIES_NEW, WebPaths.ADMIN_CATEGORIES_EDIT})
 public class AdminCategoryServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -38,7 +38,7 @@ public class AdminCategoryServlet extends HttpServlet {
             throws ServletException, IOException {
         boolean edit = isEdit(request);
         String formAction = request.getContextPath()
-                + (edit ? "/admin/categories/edit" : "/admin/categories/new");
+                + (edit ? WebPaths.ADMIN_CATEGORIES_EDIT : WebPaths.ADMIN_CATEGORIES_NEW);
         request.setAttribute("formAction", formAction);
 
         if (edit) {
@@ -63,7 +63,7 @@ public class AdminCategoryServlet extends HttpServlet {
             throws ServletException, IOException {
         boolean edit = isEdit(request);
         String formAction = request.getContextPath()
-                + (edit ? "/admin/categories/edit" : "/admin/categories/new");
+                + (edit ? WebPaths.ADMIN_CATEGORIES_EDIT : WebPaths.ADMIN_CATEGORIES_NEW);
         request.setAttribute("formAction", formAction);
 
         Long id = null;
@@ -85,7 +85,7 @@ public class AdminCategoryServlet extends HttpServlet {
             HttpSession session = request.getSession();
             session.setAttribute(AdminServlet.FLASH_ATTRIBUTE,
                     "Category \"" + saved.getName() + "\" saved.");
-            response.sendRedirect(request.getContextPath() + "/admin");
+            response.sendRedirect(request.getContextPath() + WebPaths.ADMIN);
         } catch (ValidationException e) {
             request.setAttribute("errors", e.getErrors());
             request.getRequestDispatcher(VIEW).forward(request, response);
@@ -95,7 +95,7 @@ public class AdminCategoryServlet extends HttpServlet {
     }
 
     private static boolean isEdit(HttpServletRequest request) {
-        return "/admin/categories/edit".equals(request.getServletPath());
+        return WebPaths.ADMIN_CATEGORIES_EDIT.equals(request.getServletPath());
     }
 
     private static Long parseId(String raw) {

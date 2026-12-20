@@ -10,7 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 
-@WebServlet(name = "MenuServlet", urlPatterns = {"/menu"})
+@WebServlet(name = "MenuServlet", urlPatterns = {WebPaths.MENU})
 public class MenuServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

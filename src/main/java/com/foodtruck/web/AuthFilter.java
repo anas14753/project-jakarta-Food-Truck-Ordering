@@ -39,12 +39,12 @@ public class AuthFilter implements Filter {
         String path = request.getRequestURI().substring(contextPath.length());
         String method = request.getMethod();
 
-        if (path.startsWith("/api/")) {
-            if (isPathOrSubpath(path, "/api/kitchen")) {
+        if (path.startsWith(WebPaths.API_PREFIX)) {
+            if (isPathOrSubpath(path, WebPaths.API_KITCHEN)) {
                 if (!allowApi(request, response, Role.KITCHEN)) {
                     return;
                 }
-            } else if (isPathOrSubpath(path, "/api/admin")) {
+            } else if (isPathOrSubpath(path, WebPaths.API_ADMIN)) {
                 if (!allowApi(request, response, Role.ADMIN)) {
                     return;
                 }
@@ -57,11 +57,11 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        boolean kitchenPage = isPathOrSubpath(path, "/kitchen");
-        boolean adminPage = isPathOrSubpath(path, "/admin");
-        boolean logout = path.equals("/logout");
-        boolean cartPage = path.equals("/cart");
-        boolean orderPage = path.equals("/orders");
+        boolean kitchenPage = isPathOrSubpath(path, WebPaths.KITCHEN);
+        boolean adminPage = isPathOrSubpath(path, WebPaths.ADMIN);
+        boolean logout = path.equals(WebPaths.LOGOUT);
+        boolean cartPage = path.equals(WebPaths.CART);
+        boolean orderPage = path.equals(WebPaths.ORDERS);
         boolean requiresAuth = kitchenPage || adminPage || logout;
         if (!requiresAuth && !cartPage && !orderPage) {
             chain.doFilter(request, response);
@@ -70,7 +70,7 @@ public class AuthFilter implements Filter {
 
         if (requiresAuth) {
             if (!AuthSession.isAuthenticated(request)) {
-                response.sendRedirect(contextPath + "/login");
+                response.sendRedirect(contextPath + WebPaths.LOGIN);
                 return;
             }
             if (adminPage && !AuthSession.hasAnyRole(request, Role.ADMIN)) {
@@ -92,22 +92,16 @@ public class AuthFilter implements Filter {
     private static boolean allowApi(HttpServletRequest request, HttpServletResponse response,
                                     Role... allowedRoles) throws IOException {
         if (!AuthSession.isAuthenticated(request)) {
-            writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication required.");
+            JsonErrorWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Authentication required.");
             return false;
         }
         if (!AuthSession.hasAnyRole(request, allowedRoles)) {
-            writeJsonError(response, HttpServletResponse.SC_FORBIDDEN, "Insufficient role.");
+            JsonErrorWriter.write(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Insufficient role.");
             return false;
         }
         return true;
-    }
-
-    private static void writeJsonError(HttpServletResponse response, int status, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"error\":\"" + message + "\"}");
     }
 
     private static boolean isPathOrSubpath(String path, String base) {
@@ -116,8 +110,8 @@ public class AuthFilter implements Filter {
 
     private static boolean isOrderStatusPatch(String path, String method) {
         return "PATCH".equalsIgnoreCase(method)
-                && path.startsWith("/api/orders/")
-                && path.endsWith("/status");
+                && path.startsWith(WebPaths.API_ORDERS_PREFIX)
+                && path.endsWith(WebPaths.ORDER_STATUS_SEGMENT);
     }
 
     private static boolean isStateChanging(String method) {

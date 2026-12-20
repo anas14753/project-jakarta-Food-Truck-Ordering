@@ -23,11 +23,16 @@ public class PasswordHasher {
     private static final String BCRYPT_PREFIX = "$2a$";
     private static final int BCRYPT_HASH_LENGTH = 60;
 
+    /** Hashes a password with BCrypt cost 12 and a fresh random salt. */
     public String hash(String password) {
         validatePassword(password);
         return BCrypt.hashpw(password, BCrypt.gensalt(COST));
     }
 
+    /**
+     * Returns true only when the stored value is a supported BCrypt hash and
+     * the password matches it; malformed or legacy hashes return false.
+     */
     public boolean matches(String password, String storedHash) {
         if (password == null || password.isEmpty()
                 || storedHash == null || storedHash.isBlank()) {

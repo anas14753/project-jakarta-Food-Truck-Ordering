@@ -27,6 +27,7 @@ public class AuthService {
         this.passwordHasher = passwordHasher;
     }
 
+    /** Returns the matching user for valid credentials, otherwise null. */
     public User authenticate(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isEmpty()) {
             return null;

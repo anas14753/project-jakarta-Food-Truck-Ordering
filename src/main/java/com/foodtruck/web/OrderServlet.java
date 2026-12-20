@@ -20,13 +20,13 @@ import java.nio.charset.StandardCharsets;
  * committed the order, then the browser is redirected to the confirmation page
  * (Post/Redirect/Get).
  */
-@WebServlet(name = "OrderServlet", urlPatterns = {"/orders"})
+@WebServlet(name = "OrderServlet", urlPatterns = {WebPaths.ORDERS})
 public class OrderServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    static final String CONFIRMATION_PATH = "/orders/confirmation";
-    static final String STATUS_PATH = "/orders/status";
+    static final String CONFIRMATION_PATH = WebPaths.ORDER_CONFIRMATION;
+    static final String STATUS_PATH = WebPaths.ORDER_STATUS;
 
     @Inject
     private OrderService orderService;
@@ -60,7 +60,7 @@ public class OrderServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + CONFIRMATION_PATH + "?number=" + number);
         } catch (IllegalArgumentException e) {
             session.setAttribute(CartServlet.FLASH_ATTRIBUTE, e.getMessage());
-            response.sendRedirect(request.getContextPath() + "/cart");
+            response.sendRedirect(request.getContextPath() + WebPaths.CART);
         }
     }
 }

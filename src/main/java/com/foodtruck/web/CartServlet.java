@@ -1,5 +1,6 @@
 package com.foodtruck.web;
 
+import com.foodtruck.AppConstants;
 import com.foodtruck.service.Cart;
 import com.foodtruck.service.CartService;
 import jakarta.inject.Inject;
@@ -18,7 +19,7 @@ import java.io.IOException;
  * the cart; every POST changes it and then redirects back to GET /cart
  * (Post/Redirect/Get) so refreshing never repeats a change.
  */
-@WebServlet(name = "CartServlet", urlPatterns = {"/cart"})
+@WebServlet(name = "CartServlet", urlPatterns = {WebPaths.CART})
 public class CartServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -82,7 +83,7 @@ public class CartServlet extends HttpServlet {
         }
 
         session.setAttribute(FLASH_ATTRIBUTE, message);
-        response.sendRedirect(request.getContextPath() + "/cart");
+        response.sendRedirect(request.getContextPath() + WebPaths.CART);
     }
 
     private static Long parseItemId(HttpServletRequest request) {
@@ -100,16 +101,12 @@ public class CartServlet extends HttpServlet {
     private static int parseQuantity(HttpServletRequest request) {
         String raw = request.getParameter("quantity");
         if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Quantity must be between " + CartService.MIN_QUANTITY
-                            + " and " + CartService.MAX_QUANTITY + ".");
+            throw new IllegalArgumentException(AppConstants.QUANTITY_RANGE_MESSAGE);
         }
         try {
             return Integer.parseInt(raw.trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(
-                    "Quantity must be between " + CartService.MIN_QUANTITY
-                            + " and " + CartService.MAX_QUANTITY + ".");
+            throw new IllegalArgumentException(AppConstants.QUANTITY_RANGE_MESSAGE);
         }
     }
 }

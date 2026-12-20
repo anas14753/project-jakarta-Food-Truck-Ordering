@@ -67,7 +67,7 @@ final class AuthSession {
     }
 
     static boolean isValidCsrf(HttpServletRequest request) {
-        String formToken = request.getParameter("csrfToken");
+        String formToken = request.getParameter(CSRF_TOKEN);
         if (formToken == null || formToken.isBlank()) {
             return false;
         }

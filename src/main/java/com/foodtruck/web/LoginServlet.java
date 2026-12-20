@@ -1,5 +1,6 @@
 package com.foodtruck.web;
 
+import com.foodtruck.AppConstants;
 import com.foodtruck.entity.User;
 import com.foodtruck.service.AuthService;
 import com.foodtruck.service.LoginAttemptService;
@@ -18,13 +19,13 @@ import java.io.IOException;
  * invalidated and a brand-new session (new JSESSIONID) is created so a
  * session id fixed before login cannot be reused after login.
  */
-@WebServlet(name = "LoginServlet", urlPatterns = {"/login"})
+@WebServlet(name = "LoginServlet", urlPatterns = {WebPaths.LOGIN})
 public class LoginServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
     static final String VIEW = "/WEB-INF/views/login.jsp";
-    static final int TOO_MANY_REQUESTS = 429;
+    static final int TOO_MANY_REQUESTS = AppConstants.TOO_MANY_REQUESTS;
 
     @Inject
     private AuthService authService;
@@ -44,10 +45,10 @@ public class LoginServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         if (AuthSession.isAuthenticated(request)) {
-            response.sendRedirect(request.getContextPath() + "/kitchen");
+            response.sendRedirect(request.getContextPath() + WebPaths.KITCHEN);
             return;
         }
-        request.setAttribute("csrfToken", AuthSession.csrfToken(request, true));
+        request.setAttribute(AuthSession.CSRF_TOKEN, AuthSession.csrfToken(request, true));
         if (request.getParameter("loggedOut") != null) {
             request.setAttribute("message", "You have been logged out.");
         }
@@ -66,10 +67,10 @@ public class LoginServlet extends HttpServlet {
         String password = request.getParameter("password");
         if (loginAttemptService.isLocked(username)) {
             response.setStatus(TOO_MANY_REQUESTS);
-            response.setHeader("Retry-After", "60");
+            response.setHeader("Retry-After", String.valueOf(AppConstants.LOGIN_LOCK_SECONDS));
             request.setAttribute("error", "Too many failed login attempts. Please try again later.");
             request.setAttribute("username", username == null ? "" : username.trim());
-            request.setAttribute("csrfToken", AuthSession.csrfToken(request, true));
+            request.setAttribute(AuthSession.CSRF_TOKEN, AuthSession.csrfToken(request, true));
             request.getRequestDispatcher(VIEW).forward(request, response);
             return;
         }
@@ -78,7 +79,7 @@ public class LoginServlet extends HttpServlet {
             loginAttemptService.recordFailure(username);
             request.setAttribute("error", "Invalid username or password.");
             request.setAttribute("username", username == null ? "" : username.trim());
-            request.setAttribute("csrfToken", AuthSession.csrfToken(request, true));
+            request.setAttribute(AuthSession.CSRF_TOKEN, AuthSession.csrfToken(request, true));
             request.getRequestDispatcher(VIEW).forward(request, response);
             return;
         }
@@ -93,6 +94,6 @@ public class LoginServlet extends HttpServlet {
         session.setAttribute(AuthSession.USERNAME, user.getUsername());
         session.setAttribute(AuthSession.ROLE, user.getRole().name());
         AuthSession.csrfToken(request, true);
-        response.sendRedirect(request.getContextPath() + "/kitchen");
+        response.sendRedirect(request.getContextPath() + WebPaths.KITCHEN);
     }
 }

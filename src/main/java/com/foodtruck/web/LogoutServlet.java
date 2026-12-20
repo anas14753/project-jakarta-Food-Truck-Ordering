@@ -8,7 +8,11 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 
-@WebServlet(name = "LogoutServlet", urlPatterns = {"/logout"})
+/**
+ * Logout endpoint. GET is rejected with 405 so a link or image cannot log a
+ * user out; POST invalidates the session and redirects to the login page.
+ */
+@WebServlet(name = "LogoutServlet", urlPatterns = {WebPaths.LOGOUT})
 public class LogoutServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -31,6 +35,6 @@ public class LogoutServlet extends HttpServlet {
         if (session != null) {
             session.invalidate();
         }
-        response.sendRedirect(request.getContextPath() + "/login?loggedOut=1");
+        response.sendRedirect(request.getContextPath() + WebPaths.LOGIN + "?loggedOut=1");
     }
 }

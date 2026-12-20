@@ -30,6 +30,11 @@ public class PickupNumberGenerator {
         this.orderRepository = orderRepository;
     }
 
+    /**
+     * Returns the next unique pickup number such as {@code P-0001}. Synchronized
+     * so concurrent checkouts receive distinct numbers; the first call scans
+     * existing numbers and the database unique constraint is the final guard.
+     */
     public synchronized String nextPickupNumber() {
         if (lastNumber < 0) {
             lastNumber = findHighestExistingNumber();

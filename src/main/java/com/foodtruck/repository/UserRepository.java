@@ -16,10 +16,6 @@ public class UserRepository {
         this.em = em;
     }
 
-    public User findById(Long id) {
-        return em.find(User.class, id);
-    }
-
     public User findByUsername(String username) {
         TypedQuery<User> query = em.createQuery(
                 "SELECT u FROM User u WHERE u.username = :username", User.class);

@@ -64,6 +64,10 @@ public class MenuAdminService {
         return id == null ? null : menuItemRepository.findById(id);
     }
 
+    /**
+     * Validates and saves a category: required unique name up to 80
+     * characters and a non-negative whole display order.
+     */
     @TransactionAttribute(TransactionAttributeType.REQUIRED)
     public Category saveCategory(Long id, String rawName, String rawDisplayOrder) {
         Category category = null;
@@ -98,6 +102,11 @@ public class MenuAdminService {
         return categoryRepository.save(target);
     }
 
+    /**
+     * Validates and saves a menu item: existing category, required name up to
+     * 100 characters, optional description up to 255, and a price from 0.01
+     * to 99999999.99 with at most two decimal places.
+     */
     @TransactionAttribute(TransactionAttributeType.REQUIRED)
     public MenuItem saveMenuItem(Long id, String rawCategoryId, String rawName,
                                  String rawDescription, String rawPrice, boolean available) {
@@ -138,6 +147,7 @@ public class MenuAdminService {
         return menuItemRepository.save(target);
     }
 
+    /** Turns an existing menu item on or off for future orders. */
     @TransactionAttribute(TransactionAttributeType.REQUIRED)
     public MenuItem setAvailability(Long itemId, boolean available) {
         MenuItem item = itemId == null ? null : menuItemRepository.findById(itemId);
