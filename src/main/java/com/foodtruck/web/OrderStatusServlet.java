@@ -40,7 +40,7 @@ public class OrderStatusServlet extends HttpServlet {
                 request.setAttribute("error",
                         "No order found for pickup number \"" + number + "\".");
             } else {
-                request.setAttribute("order", order);
+                request.setAttribute("order", new PublicOrderView(order));
             }
             request.setAttribute("number", number);
         }

@@ -1,6 +1,9 @@
 package com.foodtruck.web;
 
+import com.foodtruck.entity.MenuItem;
 import com.foodtruck.entity.Order;
+import com.foodtruck.entity.OrderItem;
+import com.foodtruck.entity.OrderStatus;
 import com.foodtruck.service.OrderService;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,6 +14,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,16 +48,30 @@ class OrderStatusServletTest {
     }
 
     @Test
-    void doGetWithKnownNumberSetsOrderAndForwards() throws Exception {
+    void doGetWithKnownNumberSetsPublicViewAndForwards() throws Exception {
+        MenuItem burger = new MenuItem();
+        burger.setId(1L);
+        burger.setName("Classic Burger");
+        burger.setPrice(new BigDecimal("8.50"));
         Order order = new Order();
+        order.setId(77L);
         order.setPickupNumber("P-0001");
+        order.setCustomerName("Alice");
+        order.setStatus(OrderStatus.PREPARING);
+        order.addItem(new OrderItem(burger, 2));
         when(request.getParameter("number")).thenReturn("  p-0001 ");
         when(orderService.findByPickupNumber("p-0001")).thenReturn(order);
         when(request.getRequestDispatcher(OrderStatusServlet.VIEW)).thenReturn(dispatcher);
 
         servlet().doGet(request, response);
 
-        verify(request).setAttribute("order", order);
+        ArgumentCaptor<Object> orderCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(request).setAttribute(eq("order"), orderCaptor.capture());
+        PublicOrderView view = assertInstanceOf(PublicOrderView.class, orderCaptor.getValue());
+        assertEquals("P-0001", view.getPickupNumber());
+        assertEquals(OrderStatus.PREPARING, view.getStatus());
+        assertEquals(1, view.getItems().size());
+        assertEquals("Classic Burger", view.getItems().get(0).getItemName());
         verify(request).setAttribute("number", "p-0001");
         verify(request, never()).setAttribute(eq("error"), anyString());
         verify(dispatcher).forward(request, response);

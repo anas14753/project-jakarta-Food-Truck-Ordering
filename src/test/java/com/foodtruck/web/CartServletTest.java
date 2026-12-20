@@ -149,6 +149,8 @@ class CartServletTest {
         when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(cartService.getCart(cart)).thenReturn(view);
         when(session.getAttribute(CartServlet.FLASH_ATTRIBUTE)).thenReturn("Item added to your cart.");
+        when(request.getSession(true)).thenReturn(session);
+        when(session.getAttribute(AuthSession.CSRF_TOKEN)).thenReturn(null);
         when(request.getRequestDispatcher(CartServlet.VIEW)).thenReturn(dispatcher);
 
         servlet().doGet(request, response);
@@ -156,6 +158,7 @@ class CartServletTest {
         verify(request).setAttribute("cartView", view);
         verify(request).setAttribute("message", "Item added to your cart.");
         verify(session).removeAttribute(CartServlet.FLASH_ATTRIBUTE);
+        verify(session).setAttribute(eq(AuthSession.CSRF_TOKEN), anyString());
         verify(dispatcher).forward(request, response);
     }
 }

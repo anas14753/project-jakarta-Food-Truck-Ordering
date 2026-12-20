@@ -106,12 +106,14 @@
                                 <td>
                                     <div class="actions">
                                         <form method="post" action="${pageContext.request.contextPath}/cart">
+                                            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                             <input type="hidden" name="action" value="update">
                                             <input type="hidden" name="itemId" value="${line.itemId}">
                                             <input type="number" name="quantity" min="1" max="20" value="${line.quantity}" aria-label="Quantity">
                                             <button type="submit">Update</button>
                                         </form>
                                         <form method="post" action="${pageContext.request.contextPath}/cart">
+                                            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                             <input type="hidden" name="action" value="remove">
                                             <input type="hidden" name="itemId" value="${line.itemId}">
                                             <button type="submit" class="secondary">Remove</button>
@@ -130,6 +132,7 @@
                     </tfoot>
                 </table>
                 <form method="post" action="${pageContext.request.contextPath}/orders" class="checkout">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                     <label for="customerName">Name (optional)</label>
                     <input type="text" id="customerName" name="customerName" maxlength="100" autocomplete="name">
                     <button type="submit">Place Order</button>

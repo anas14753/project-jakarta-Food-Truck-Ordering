@@ -118,16 +118,16 @@ class OrderResourceTest {
     }
 
     @Test
-    void getOrderReturnsDtoForKnownNumber() {
+    void getOrderReturnsOnlyPublicPickupFieldsAndItems() {
         when(orderService.findByPickupNumber("P-0010"))
                 .thenReturn(order(10L, "P-0010", OrderStatus.PREPARING, 1L));
 
-        OrderDto result = resource.getOrder("P-0010");
+        PublicOrderDto result = resource.getOrder("P-0010");
 
-        assertEquals(10L, result.getId());
         assertEquals("P-0010", result.getPickupNumber());
         assertEquals(OrderStatus.PREPARING, result.getStatus());
-        assertEquals(1L, result.getVersion());
+        assertEquals(1, result.getItems().size());
+        assertEquals("Classic Burger", result.getItems().get(0).getItemName());
         assertEquals(new BigDecimal("8.50"), result.getItems().get(0).getUnitPrice());
         assertEquals(2, result.getItems().get(0).getQuantity());
         assertEquals(new BigDecimal("17.00"), result.getItems().get(0).getLineTotal());

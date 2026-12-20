@@ -290,4 +290,56 @@ class AuthFilterTest {
         assertEquals("{\"error\":\"Insufficient role.\"}", body.toString());
         verifyNoInteractions(chain);
     }
+
+    @Test
+    void cartPostWithoutCsrfTokenIsForbidden() throws Exception {
+        request("POST", "/cart");
+        when(request.getParameter("csrfToken")).thenReturn(null);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Invalid or missing CSRF token.");
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void cartPostWithValidCsrfTokenPasses() throws Exception {
+        request("POST", "/cart");
+        when(request.getSession(false)).thenReturn(session);
+        when(session.getAttribute(AuthSession.CSRF_TOKEN)).thenReturn("token-1");
+        when(request.getParameter("csrfToken")).thenReturn("token-1");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Invalid or missing CSRF token.");
+    }
+
+    @Test
+    void checkoutPostWithoutCsrfTokenIsForbidden() throws Exception {
+        request("POST", "/orders");
+        when(request.getParameter("csrfToken")).thenReturn(null);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Invalid or missing CSRF token.");
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void checkoutPostWithValidCsrfTokenPasses() throws Exception {
+        request("POST", "/orders");
+        when(request.getSession(false)).thenReturn(session);
+        when(session.getAttribute(AuthSession.CSRF_TOKEN)).thenReturn("token-1");
+        when(request.getParameter("csrfToken")).thenReturn("token-1");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(HttpServletResponse.SC_FORBIDDEN,
+                "Invalid or missing CSRF token.");
+    }
 }

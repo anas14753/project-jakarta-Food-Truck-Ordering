@@ -1,0 +1,64 @@
+Food Truck Step 10b security tests
+Target: http://localhost:8080/foodtruck (localhost only)
+Started: 2026-12-20 04:38:20
+INFO preflight GET /menu | HTTP 200
+INFO login chef=True admin=True
+
+=== Authentication bypass ===
+PASS AUTH-01 Anonymous GET /kitchen | HTTP 302 | Location: http://localhost:8080/foodtruck/login
+PASS AUTH-02 Anonymous GET /admin | HTTP 302 | Location: http://localhost:8080/foodtruck/login
+PASS AUTH-03 Anonymous GET /api/kitchen/queue | HTTP 401 | 401 JSON auth error
+PASS AUTH-04 Anonymous PATCH /api/orders/1/status | HTTP 401 | 401 before any status change
+PASS AUTH-05 Direct /WEB-INF/views/kitchen.jsp | HTTP 404 | Protected JSP not directly accessible
+PASS AUTH-06 KITCHEN GET /admin | HTTP 403 | KITCHEN forbidden from /admin
+PASS AUTH-07 KITCHEN GET /api/kitchen/queue | HTTP 200 | KITCHEN can read queue
+PASS AUTH-08 ADMIN GET /api/kitchen/queue | HTTP 403 | ADMIN forbidden from KITCHEN-only API
+PASS AUTH-09 ADMIN PATCH /api/orders/1/status | HTTP 403 | ADMIN forbidden from status PATCH
+PASS AUTH-10 ADMIN GET /admin | HTTP 200 | ADMIN can open /admin
+
+=== IDOR on pickup numbers ===
+INFO create IDOR probe order | HTTP 201
+INFO IDOR probe order pickup=P-0002 id=2
+PASS IDOR-01 Unknown pickup number | HTTP 404 | Unknown pickup returns 404 JSON
+PASS IDOR-02 Public pickup lookup exposes no secrets | HTTP 200 | Public lookup returns order DTO without password/session fields
+PASS IDOR-03 Sequential pickup lookup does not expose customer data | HTTP 200 | No extra customer identifier exposed by unauthenticated lookup
+PASS IDOR-04 Unauthenticated PATCH using known order id | HTTP 401 | Known order id still requires KITCHEN auth
+
+=== XSS probe on customer name ===
+INFO create XSS probe order | HTTP 201
+INFO XSS probe order pickup=P-0003 id=3
+PASS XSS-01 Stored customer name on /kitchen | HTTP 200 | Customer name escaped on kitchen page
+PASS XSS-02 Stored customer name on /orders/status | HTTP 200 | Public status page omits customer name; no raw XSS payload
+PASS XSS-03 Stored customer name on /orders/confirmation | HTTP 200 | Public confirmation page omits customer name; no raw XSS payload
+
+=== CSRF without token ===
+PASS CSRF-01 POST /cart without csrfToken | HTTP 403 | POST /cart rejected without csrfToken
+PASS CSRF-02 POST /orders without csrfToken | HTTP 403 | POST /orders rejected without csrfToken
+PASS CSRF-03 POST /kitchen without csrfToken | HTTP 403 | POST /kitchen rejected without csrfToken
+PASS CSRF-04 POST /admin/items/availability without csrfToken | HTTP 403 | Admin POST rejected without csrfToken
+PASS CSRF-05 GET /logout without token | HTTP 405 | GET /logout rejected; token/POST required
+
+=== Session fixation ===
+PASS FIX-01 Login issues a new session ID | HTTP 302 | New JSESSIONID issued after login
+PASS FIX-02 Old JSESSIONID rejected after login | HTTP 302 | Pre-login session ID rejected
+PASS FIX-03 New JSESSIONID accepted for /kitchen | HTTP 200 | New session reaches /kitchen
+
+=== Stack trace probes ===
+PASS ERR-01 Unknown page 404 | HTTP 404 | Clean 404 with no stack trace
+PASS ERR-02 Unknown API path 404 | HTTP 404 | Clean API 404 with no stack trace
+PASS ERR-03 Malformed JSON on POST /api/orders | HTTP 400 | Malformed JSON returns clean 400 JSON error
+PASS ERR-04 Invalid PATCH order id | HTTP 400 | Invalid order id returns clean 400 JSON error
+PASS ERR-05 Wrong method DELETE /api/menu | HTTP 405 | Unsupported method returns clean 4xx
+
+=== Basic SQL injection probes ===
+PASS SQLI-01 SQLi parameter on /orders/status | HTTP 200 | Treated as literal; no SQL error or order leak
+PASS SQLI-02 SQLi quote in /api/orders/{number} | HTTP 404 | Quote payload treated as unknown pickup (404 JSON)
+PASS SQLI-03 SQLi payload in login username | HTTP 200 | Login rejected payload with generic error
+
+=== Brute force on login (lockout after 5 wrong passwords) ===
+PASS BRUTE-01 Five wrong passwords are rejected | HTTP 200,200,200,200,200 | All 5 wrong passwords rejected; no /kitchen redirect
+PASS BRUTE-02 Login throttling starts after 5 failures | HTTP 429 | 6th attempt throttled after 5 failures for that username
+
+Summary: 35 passed, 0 failed, 35 checks total
+Finished: 2026-12-20 04:38:25
+Results file: C:\Users\LENOVO\Desktop\project jee jakarta\docs\security-results.txt
