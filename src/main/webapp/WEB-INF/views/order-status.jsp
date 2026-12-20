@@ -1,134 +1,100 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Order Status</title>
-    <style>
-        :root { --accent: #d9480f; --ink: #212529; --muted: #6c757d; --bg: #fff8f0; }
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            color: var(--ink);
-            background: var(--bg);
-            line-height: 1.5;
-        }
-        nav {
-            display: flex;
-            gap: 1rem;
-            align-items: center;
-            padding: 1rem;
-            background: var(--accent);
-        }
-        nav a { color: #fff; text-decoration: none; font-weight: 600; }
-        main { max-width: 960px; margin: 0 auto; padding: 2rem 1rem; }
-        .lookup {
-            display: flex;
-            gap: .6rem;
-            align-items: center;
-            flex-wrap: wrap;
-            margin: 1rem 0 1.5rem;
-        }
-        .lookup input[type="text"] {
-            padding: .45rem .6rem;
-            border: 1px solid #d8cfc4;
-            border-radius: 6px;
-            min-width: 12rem;
-        }
-        button {
-            padding: .45rem .85rem;
-            background: var(--accent);
-            color: #fff;
-            border: none;
-            border-radius: 6px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-        .message {
-            padding: .75rem 1rem;
-            background: #fff;
-            border: 1px solid #f1e3d3;
-            border-left: 4px solid var(--accent);
-            border-radius: 8px;
-        }
-        .message.error { border-left-color: #c92a2a; }
-        .summary {
-            padding: 1rem 1.25rem;
-            background: #fff;
-            border: 1px solid #f1e3d3;
-            border-radius: 8px;
-        }
-        .summary p { margin: .35rem 0; }
-        .status {
-            display: inline-block;
-            padding: .2rem .65rem;
-            background: #fff3e6;
-            border: 1px solid #f1c9a5;
-            border-radius: 999px;
-            font-weight: 700;
-        }
-        table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 1.25rem; }
-        th, td { padding: .75rem; border-bottom: 1px solid #f1e3d3; text-align: left; }
-        tfoot td { font-weight: 700; border-bottom: none; }
-        .links { margin-top: 1.5rem; }
-        a { color: var(--accent); }
-    </style>
-</head>
-<body>
-    <nav aria-label="Main navigation">
-        <a href="${pageContext.request.contextPath}/home">Home</a>
-        <a href="${pageContext.request.contextPath}/menu">Menu</a>
-        <a href="${pageContext.request.contextPath}/cart">Cart</a>
-        <a href="${pageContext.request.contextPath}/orders/status">Order Status</a>
-    </nav>
-
-    <main>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<c:set var="pageTitle" value="Order Status" />
+<%@ include file="/WEB-INF/views/fragments/header.jspf" %>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Track your order</p>
         <h1>Order Status</h1>
+        <p class="lead">Enter your pickup number to see where your order is in the kitchen.</p>
+    </div>
+</div>
 
-        <form method="get" action="${pageContext.request.contextPath}/orders/status" class="lookup">
+<section class="lookup-card" aria-labelledby="lookup-heading">
+    <div class="section-heading">
+        <h2 id="lookup-heading">Find your order</h2>
+    </div>
+    <form method="get" action="${pageContext.request.contextPath}/orders/status" class="lookup-form">
+        <div class="form-field">
             <label for="number">Pickup number</label>
             <input type="text" id="number" name="number" maxlength="20"
                    value="<c:out value='${number}' />" placeholder="P-0001">
-            <button type="submit">Check Status</button>
-        </form>
+        </div>
+        <button type="submit" class="btn btn-primary">Check Status</button>
+    </form>
+</section>
 
-        <c:if test="${not empty error}">
-            <p class="message error" role="alert"><c:out value="${error}" /></p>
-        </c:if>
+<c:if test="${not empty error}">
+    <p class="message error" role="alert"><c:out value="${error}" /></p>
+</c:if>
 
-        <c:if test="${not empty order}">
-            <section class="summary">
-                <p>Pickup number: <strong><c:out value="${order.pickupNumber}" /></strong></p>
-                <p>Current status: <span class="status"><c:out value="${order.status}" /></span></p>
-            </section>
+<c:if test="${not empty order}">
+    <section class="summary-card" aria-label="Order summary">
+        <div class="summary-header">
+            <p class="summary-meta">
+                <span>Pickup number: <strong><c:out value="${order.pickupNumber}" /></strong></span>
+                <span>Current status: <span class="badge badge-${fn:toLowerCase(order.status.name())}"><c:out value="${order.status}" /></span></span>
+            </p>
+        </div>
 
-            <table>
-                <thead>
+        <c:choose>
+            <c:when test="${order.status.name() != 'CANCELLED'}">
+                <c:set var="receivedStepClass" value="${order.status.name() == 'RECEIVED' ? 'is-current' : 'is-complete'}" />
+                <c:set var="preparingStepClass" value="${order.status.name() == 'PREPARING' ? 'is-current' : (order.status.name() == 'READY' || order.status.name() == 'COLLECTED' ? 'is-complete' : '')}" />
+                <c:set var="readyStepClass" value="${order.status.name() == 'READY' ? 'is-current' : (order.status.name() == 'COLLECTED' ? 'is-complete' : '')}" />
+                <c:set var="collectedStepClass" value="${order.status.name() == 'COLLECTED' ? 'is-current' : ''}" />
+                <ol class="status-steps" aria-label="Order progress">
+                    <li class="status-step ${receivedStepClass}">
+                        <span class="step-marker" aria-hidden="true">1</span>
+                        <span class="step-label">RECEIVED</span>
+                    </li>
+                    <li class="status-step ${preparingStepClass}">
+                        <span class="step-marker" aria-hidden="true">2</span>
+                        <span class="step-label">PREPARING</span>
+                    </li>
+                    <li class="status-step ${readyStepClass}">
+                        <span class="step-marker" aria-hidden="true">3</span>
+                        <span class="step-label">READY</span>
+                    </li>
+                    <li class="status-step ${collectedStepClass}">
+                        <span class="step-marker" aria-hidden="true">4</span>
+                        <span class="step-label">COLLECTED</span>
+                    </li>
+                </ol>
+            </c:when>
+            <c:otherwise>
+                <p class="message error">This order was cancelled and will not be prepared.</p>
+            </c:otherwise>
+        </c:choose>
+    </section>
+
+    <div class="table-wrap" role="region" aria-label="Ordered items" tabindex="0">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col">Unit price</th>
+                    <th scope="col">Quantity</th>
+                    <th scope="col">Line total</th>
+                </tr>
+            </thead>
+            <tbody>
+                <c:forEach var="item" items="${order.items}">
                     <tr>
-                        <th scope="col">Item</th>
-                        <th scope="col">Unit price</th>
-                        <th scope="col">Quantity</th>
-                        <th scope="col">Line total</th>
+                        <td><c:out value="${item.itemName}" /></td>
+                        <td>$<fmt:formatNumber value="${item.unitPrice}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                        <td><c:out value="${item.quantity}" /></td>
+                        <td>$<fmt:formatNumber value="${item.lineTotal}" minFractionDigits="2" maxFractionDigits="2" /></td>
                     </tr>
-                </thead>
-                <tbody>
-                    <c:forEach var="item" items="${order.items}">
-                        <tr>
-                            <td><c:out value="${item.itemName}" /></td>
-                            <td>$<fmt:formatNumber value="${item.unitPrice}" minFractionDigits="2" maxFractionDigits="2" /></td>
-                            <td><c:out value="${item.quantity}" /></td>
-                            <td>$<fmt:formatNumber value="${item.lineTotal}" minFractionDigits="2" maxFractionDigits="2" /></td>
-                        </tr>
-                    </c:forEach>
-                </tbody>
-            </table>
+                </c:forEach>
+            </tbody>
+        </table>
+    </div>
 
-            <p class="links"><a href="${pageContext.request.contextPath}/menu">Back to menu</a></p>
-        </c:if>
-    </main>
-</body>
-</html>
+    <div class="link-row">
+        <a class="btn btn-secondary" href="${pageContext.request.contextPath}/menu">Back to menu</a>
+    </div>
+</c:if>
+<%@ include file="/WEB-INF/views/fragments/footer.jspf" %>
