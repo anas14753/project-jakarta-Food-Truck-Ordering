@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<taglib xmlns="https://jakarta.ee/xml/ns/jakartaee"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-jsptaglibrary_3_0.xsd"
+        version="3.0">
+    <description>Small view helpers for the Food Truck Ordering pages.</description>
+    <display-name>Food Truck Functions</display-name>
+    <tlib-version>1.0</tlib-version>
+    <short-name>ft</short-name>
+    <uri>http://foodtruck.example/functions</uri>
+
+    <function>
+        <description>Returns the local menu image path for an item name, or the placeholder.</description>
+        <name>imagePath</name>
+        <function-class>com.foodtruck.web.MenuImages</function-class>
+        <function-signature>java.lang.String imagePath(java.lang.String, jakarta.servlet.ServletContext)</function-signature>
+    </function>
+</taglib>

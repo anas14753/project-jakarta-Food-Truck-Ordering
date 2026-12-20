@@ -1,0 +1,15 @@
+</main>
+<footer class="site-footer">
+    <div class="site-footer-inner">
+        <p>Food Truck Ordering &middot; Jakarta EE</p>
+        <p class="footer-links">
+            <a href="${pageContext.request.contextPath}/menu">Menu</a>
+            &middot;
+            <a href="${pageContext.request.contextPath}/orders/status">Order status</a>
+            &middot;
+            <a href="${pageContext.request.contextPath}/login">Staff login</a>
+        </p>
+    </div>
+</footer>
+</body>
+</html>

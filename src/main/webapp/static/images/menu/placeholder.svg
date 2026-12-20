@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-labelledby="placeholder-title placeholder-desc">
+    <title id="placeholder-title">Meal photo coming soon</title>
+    <desc id="placeholder-desc">A neutral plate with a fork and knife used when a menu item has no photo yet.</desc>
+    <rect width="800" height="600" fill="#f7efe6"/>
+    <circle cx="400" cy="300" r="170" fill="#fffaf4" stroke="#e7d8c8" stroke-width="10"/>
+    <circle cx="400" cy="300" r="118" fill="none" stroke="#f1e7dc" stroke-width="8"/>
+    <g fill="none" stroke="#c9b4a0" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M320 210v70a42 42 0 0 0 84 0v-70"/>
+        <path d="M362 210v70"/>
+        <path d="M362 352v38"/>
+        <path d="M500 210c-24 0-36 28-36 62s12 48 36 48"/>
+        <path d="M500 210v180"/>
+    </g>
+</svg>

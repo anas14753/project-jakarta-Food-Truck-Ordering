@@ -1,110 +1,60 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Menu</title>
-    <style>
-        :root { --accent: #d9480f; --ink: #212529; --muted: #6c757d; --bg: #fff8f0; }
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            color: var(--ink);
-            background: var(--bg);
-            line-height: 1.5;
-        }
-        nav {
-            display: flex;
-            gap: 1rem;
-            align-items: center;
-            padding: 1rem;
-            background: var(--accent);
-        }
-        nav a { color: #fff; text-decoration: none; font-weight: 600; }
-        main { max-width: 960px; margin: 0 auto; padding: 2rem 1rem; }
-        section { margin-bottom: 2rem; }
-        h2 { border-bottom: 2px solid #f1e3d3; padding-bottom: .25rem; }
-        .items {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 1rem;
-        }
-        .item {
-            background: #fff;
-            border: 1px solid #f1e3d3;
-            border-radius: 10px;
-            padding: 1rem;
-            display: flex;
-            flex-direction: column;
-            gap: .5rem;
-        }
-        .item h3 { margin: 0; font-size: 1.1rem; }
-        .item p { margin: 0; color: var(--muted); }
-        .price { font-weight: 700; }
-        form { display: flex; gap: .5rem; align-items: center; margin-top: auto; }
-        input[type="number"] { width: 4.5rem; padding: .35rem; }
-        button {
-            padding: .45rem .8rem;
-            background: var(--accent);
-            color: #fff;
-            border: none;
-            border-radius: 6px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-        .badge-unavailable {
-            align-self: flex-start;
-            padding: .25rem .6rem;
-            background: #e9ecef;
-            color: var(--muted);
-            border-radius: 999px;
-            font-size: .85rem;
-            font-weight: 600;
-        }
-    </style>
-</head>
-<body>
-    <nav aria-label="Main navigation">
-        <a href="${pageContext.request.contextPath}/home">Home</a>
-        <a href="${pageContext.request.contextPath}/cart">Cart</a>
-        <a href="${pageContext.request.contextPath}/orders/status">Order Status</a>
-    </nav>
-
-    <main>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="ft" uri="http://foodtruck.example/functions" %>
+<c:set var="pageTitle" value="Menu" />
+<%@ include file="/WEB-INF/views/fragments/header.jspf" %>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Fresh today</p>
         <h1>Our Menu</h1>
+        <p class="lead">Pick your favourites from today&rsquo;s categories. Only available items can be added to your cart.</p>
+    </div>
+    <a class="btn btn-secondary" href="${pageContext.request.contextPath}/cart">View cart</a>
+</div>
 
-        <c:forEach var="category" items="${categories}">
-            <section>
-                <h2><c:out value="${category.name}" /></h2>
-                <div class="items">
-                    <c:forEach var="item" items="${category.items}">
-                        <article class="item">
-                            <h3><c:out value="${item.name}" /></h3>
-                            <p><c:out value="${item.description}" /></p>
-                            <p class="price">$<fmt:formatNumber value="${item.price}" minFractionDigits="2" maxFractionDigits="2" /></p>
-                            <c:choose>
-                                <c:when test="${item.available}">
-                                    <form method="post" action="${pageContext.request.contextPath}/cart">
-                                        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
-                                        <input type="hidden" name="action" value="add">
-                                        <input type="hidden" name="itemId" value="${item.id}">
-                                        <input type="number" name="quantity" min="1" max="20" value="1" aria-label="Quantity">
-                                        <button type="submit">Add to Cart</button>
-                                    </form>
-                                </c:when>
-                                <c:otherwise>
-                                    <span class="badge-unavailable">Unavailable</span>
-                                </c:otherwise>
-                            </c:choose>
-                        </article>
-                    </c:forEach>
-                </div>
-            </section>
-        </c:forEach>
-    </main>
-</body>
-</html>
+<c:forEach var="category" items="${categories}">
+    <section class="menu-section">
+        <div class="section-heading">
+            <h2><c:out value="${category.name}" /></h2>
+        </div>
+        <div class="item-grid">
+            <c:forEach var="item" items="${category.items}">
+                <article class="item-card">
+                    <div class="item-media">
+                        <img class="item-image${item.available ? '' : ' is-unavailable'}" src="${pageContext.request.contextPath}${ft:imagePath(item.name, pageContext.servletContext)}" alt="${fn:escapeXml(item.name)}" width="800" height="600" loading="lazy">
+                    </div>
+                    <div class="item-card-head">
+                        <h3><c:out value="${item.name}" /></h3>
+                        <c:choose>
+                            <c:when test="${item.available}">
+                                <span class="badge badge-on">Available</span>
+                            </c:when>
+                            <c:otherwise>
+                                <span class="badge badge-off">Unavailable</span>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                    <p class="item-description"><c:out value="${item.description}" /></p>
+                    <div class="item-card-footer">
+                        <p class="price"><span class="currency">$</span><fmt:formatNumber value="${item.price}" minFractionDigits="2" maxFractionDigits="2" /></p>
+                        <c:if test="${item.available}">
+                            <form method="post" action="${pageContext.request.contextPath}/cart" class="add-form">
+                                <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+                                <input type="hidden" name="action" value="add">
+                                <input type="hidden" name="itemId" value="${item.id}">
+                                <div class="qty-field">
+                                    <label for="menu-quantity-${item.id}">Quantity</label>
+                                    <input class="qty-input" type="number" id="menu-quantity-${item.id}" name="quantity" min="1" max="20" value="1">
+                                </div>
+                                <button type="submit" class="btn btn-primary">Add to Cart</button>
+                            </form>
+                        </c:if>
+                    </div>
+                </article>
+            </c:forEach>
+        </div>
+    </section>
+</c:forEach>
+<%@ include file="/WEB-INF/views/fragments/footer.jspf" %>
