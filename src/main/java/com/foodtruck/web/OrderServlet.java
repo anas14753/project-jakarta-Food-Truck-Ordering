@@ -15,23 +15,31 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Places the order from the session cart (POST /orders). On success the cart
- * is removed only after OrderService has committed the order, then the browser
- * is redirected to the confirmation page (Post/Redirect/Get).
+ * Places the order from the injected {@code @SessionScoped} cart (POST
+ * /orders). On success the cart is cleared only after OrderService has
+ * committed the order, then the browser is redirected to the confirmation page
+ * (Post/Redirect/Get).
  */
-@WebServlet(name = "OrderServlet", urlPatterns = {"/orders"})
+@WebServlet(name = "OrderServlet", urlPatterns = {WebPaths.ORDERS})
 public class OrderServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    static final String CONFIRMATION_PATH = "/orders/confirmation";
-    static final String STATUS_PATH = "/orders/status";
+    static final String CONFIRMATION_PATH = WebPaths.ORDER_CONFIRMATION;
+    static final String STATUS_PATH = WebPaths.ORDER_STATUS;
 
     @Inject
     private OrderService orderService;
 
+    @Inject
+    private Cart cart;
+
     void setOrderService(OrderService orderService) {
         this.orderService = orderService;
+    }
+
+    void setCart(Cart cart) {
+        this.cart = cart;
     }
 
     @Override
@@ -44,17 +52,15 @@ public class OrderServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         HttpSession session = request.getSession();
-        Object existing = session.getAttribute(CartServlet.CART_ATTRIBUTE);
-        Cart cart = existing instanceof Cart existingCart ? existingCart : new Cart();
 
         try {
             Order order = orderService.placeOrder(cart, request.getParameter("customerName"));
-            session.removeAttribute(CartServlet.CART_ATTRIBUTE);
+            cart.clear();
             String number = URLEncoder.encode(order.getPickupNumber(), StandardCharsets.UTF_8);
             response.sendRedirect(request.getContextPath() + CONFIRMATION_PATH + "?number=" + number);
         } catch (IllegalArgumentException e) {
             session.setAttribute(CartServlet.FLASH_ATTRIBUTE, e.getMessage());
-            response.sendRedirect(request.getContextPath() + "/cart");
+            response.sendRedirect(request.getContextPath() + WebPaths.CART);
         }
     }
 }

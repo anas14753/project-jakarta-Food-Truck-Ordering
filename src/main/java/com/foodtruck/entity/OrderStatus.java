@@ -15,6 +15,11 @@ public enum OrderStatus {
     COLLECTED,
     CANCELLED;
 
+    /**
+     * The single transition rule: RECEIVED may move to PREPARING or
+     * CANCELLED, PREPARING to READY, READY to COLLECTED, and every other
+     * pair (including a null target) is illegal.
+     */
     public boolean canTransitionTo(OrderStatus target) {
         if (target == null) {
             return false;

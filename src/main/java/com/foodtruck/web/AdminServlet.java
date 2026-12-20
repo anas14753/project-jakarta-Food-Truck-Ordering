@@ -18,7 +18,7 @@ import java.io.IOException;
  * to an /admin path, so AuthFilter enforces ADMIN role and CSRF.
  */
 @WebServlet(name = "AdminServlet",
-        urlPatterns = {"/admin", "/admin/items/availability", "/admin/items/delete"})
+        urlPatterns = {WebPaths.ADMIN, WebPaths.ADMIN_ITEMS_AVAILABILITY, WebPaths.ADMIN_ITEMS_DELETE})
 public class AdminServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -38,7 +38,7 @@ public class AdminServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        if (!"/admin".equals(request.getServletPath())) {
+        if (!WebPaths.ADMIN.equals(request.getServletPath())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return;
         }
@@ -62,13 +62,13 @@ public class AdminServlet extends HttpServlet {
         String path = request.getServletPath();
         String message;
         try {
-            if ("/admin/items/availability".equals(path)) {
+            if (WebPaths.ADMIN_ITEMS_AVAILABILITY.equals(path)) {
                 Long itemId = parseLong(request.getParameter("itemId"), "Item id");
                 boolean available = parseAvailability(request.getParameter("available"));
                 MenuItem item = menuAdminService.setAvailability(itemId, available);
                 message = "Item \"" + item.getName() + "\" is now "
                         + (item.isAvailable() ? "available" : "unavailable") + ".";
-            } else if ("/admin/items/delete".equals(path)) {
+            } else if (WebPaths.ADMIN_ITEMS_DELETE.equals(path)) {
                 Long itemId = parseLong(request.getParameter("itemId"), "Item id");
                 message = menuAdminService.deleteMenuItem(itemId);
             } else {
@@ -80,7 +80,7 @@ public class AdminServlet extends HttpServlet {
         }
         HttpSession session = request.getSession();
         session.setAttribute(FLASH_ATTRIBUTE, message);
-        response.sendRedirect(request.getContextPath() + "/admin");
+        response.sendRedirect(request.getContextPath() + WebPaths.ADMIN);
     }
 
     private static Long parseLong(String raw, String field) {

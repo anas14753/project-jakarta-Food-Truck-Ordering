@@ -15,7 +15,7 @@ import java.io.IOException;
  * Customer order lookup by pickup number: GET /orders/status?number=P-0001.
  * An unknown or blank number still renders the page with a clean message.
  */
-@WebServlet(name = "OrderStatusServlet", urlPatterns = {"/orders/status"})
+@WebServlet(name = "OrderStatusServlet", urlPatterns = {WebPaths.ORDER_STATUS})
 public class OrderStatusServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

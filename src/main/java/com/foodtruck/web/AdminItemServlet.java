@@ -19,7 +19,7 @@ import java.io.IOException;
  * field messages and the values the admin typed.
  */
 @WebServlet(name = "AdminItemServlet",
-        urlPatterns = {"/admin/items/new", "/admin/items/edit"})
+        urlPatterns = {WebPaths.ADMIN_ITEMS_NEW, WebPaths.ADMIN_ITEMS_EDIT})
 public class AdminItemServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -38,7 +38,7 @@ public class AdminItemServlet extends HttpServlet {
             throws ServletException, IOException {
         boolean edit = isEdit(request);
         String formAction = request.getContextPath()
-                + (edit ? "/admin/items/edit" : "/admin/items/new");
+                + (edit ? WebPaths.ADMIN_ITEMS_EDIT : WebPaths.ADMIN_ITEMS_NEW);
         request.setAttribute("formAction", formAction);
         request.setAttribute("categories", menuAdminService.listCategories());
 
@@ -70,7 +70,7 @@ public class AdminItemServlet extends HttpServlet {
             throws ServletException, IOException {
         boolean edit = isEdit(request);
         String formAction = request.getContextPath()
-                + (edit ? "/admin/items/edit" : "/admin/items/new");
+                + (edit ? WebPaths.ADMIN_ITEMS_EDIT : WebPaths.ADMIN_ITEMS_NEW);
         request.setAttribute("formAction", formAction);
         request.setAttribute("categories", menuAdminService.listCategories());
 
@@ -101,7 +101,7 @@ public class AdminItemServlet extends HttpServlet {
             HttpSession session = request.getSession();
             session.setAttribute(AdminServlet.FLASH_ATTRIBUTE,
                     "Item \"" + saved.getName() + "\" saved.");
-            response.sendRedirect(request.getContextPath() + "/admin");
+            response.sendRedirect(request.getContextPath() + WebPaths.ADMIN);
         } catch (ValidationException e) {
             request.setAttribute("errors", e.getErrors());
             request.getRequestDispatcher(VIEW).forward(request, response);
@@ -111,7 +111,7 @@ public class AdminItemServlet extends HttpServlet {
     }
 
     private static boolean isEdit(HttpServletRequest request) {
-        return "/admin/items/edit".equals(request.getServletPath());
+        return WebPaths.ADMIN_ITEMS_EDIT.equals(request.getServletPath());
     }
 
     private static Long parseId(String raw) {

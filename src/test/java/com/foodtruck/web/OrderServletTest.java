@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,19 +38,21 @@ class OrderServletTest {
     @Mock
     private HttpSession session;
 
+    private final Cart cart = new Cart();
+
     private OrderServlet servlet() {
         OrderServlet servlet = new OrderServlet();
         servlet.setOrderService(orderService);
+        servlet.setCart(cart);
         return servlet;
     }
 
     @Test
-    void doPostSuccessClearsCartOnlyAfterServiceReturnsAndRedirectsToConfirmation() throws Exception {
-        Cart cart = new Cart();
+    void doPostSuccessClearsSessionCartOnlyAfterServiceReturnsAndRedirectsToConfirmation() throws Exception {
+        cart.setQuantity(1L, 2);
         Order order = new Order();
         order.setPickupNumber("P-0042");
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(request.getParameter("customerName")).thenReturn("Alice");
         when(request.getContextPath()).thenReturn("/foodtruck");
         when(orderService.placeOrder(cart, "Alice")).thenReturn(order);
@@ -57,17 +60,15 @@ class OrderServletTest {
         servlet().doPost(request, response);
 
         verify(orderService).placeOrder(cart, "Alice");
-        verify(session).removeAttribute(CartServlet.CART_ATTRIBUTE);
+        assertTrue(cart.isEmpty());
         verify(response).sendRedirect("/foodtruck/orders/confirmation?number=P-0042");
         verify(session, never()).setAttribute(eq(CartServlet.FLASH_ATTRIBUTE), anyString());
     }
 
     @Test
     void doPostFailureKeepsCartAndShowsFlashMessageOnCartPage() throws Exception {
-        Cart cart = new Cart();
+        cart.setQuantity(1L, 2);
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
-        when(request.getParameter("customerName")).thenReturn(null);
         when(request.getContextPath()).thenReturn("/foodtruck");
         when(orderService.placeOrder(cart, null))
                 .thenThrow(new IllegalArgumentException("Veggie Burger is currently unavailable."));
@@ -76,17 +77,15 @@ class OrderServletTest {
 
         verify(session).setAttribute(CartServlet.FLASH_ATTRIBUTE,
                 "Veggie Burger is currently unavailable.");
-        verify(session, never()).removeAttribute(CartServlet.CART_ATTRIBUTE);
+        assertFalse(cart.isEmpty());
         verify(response).sendRedirect("/foodtruck/cart");
     }
 
     @Test
-    void doPostWithNoCartInSessionUsesEmptyCartSoServiceRejectsIt() throws Exception {
+    void doPostPassesInjectedSessionCartEvenWhenEmpty() throws Exception {
         Order order = new Order();
         order.setPickupNumber("P-0001");
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(null);
-        when(request.getParameter("customerName")).thenReturn(null);
         when(request.getContextPath()).thenReturn("/foodtruck");
         when(orderService.placeOrder(any(Cart.class), isNull())).thenReturn(order);
 
@@ -94,8 +93,8 @@ class OrderServletTest {
 
         ArgumentCaptor<Cart> cartCaptor = ArgumentCaptor.forClass(Cart.class);
         verify(orderService).placeOrder(cartCaptor.capture(), isNull());
-        assertTrue(cartCaptor.getValue().isEmpty());
-        verify(session).removeAttribute(CartServlet.CART_ATTRIBUTE);
+        assertSame(cart, cartCaptor.getValue());
+        assertTrue(cart.isEmpty());
         verify(response).sendRedirect("/foodtruck/orders/confirmation?number=P-0001");
     }
 

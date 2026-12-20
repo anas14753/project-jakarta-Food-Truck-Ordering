@@ -1,26 +1,24 @@
 package com.foodtruck.service;
 
+import com.foodtruck.AppConstants;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Small in-memory login throttle keyed by username. After five failed
- * attempts the username is locked for one minute; a successful login clears
- * the counter. Unknown usernames are tracked too, so the lockout never
- * reveals whether an account exists.
+ * Login throttle keyed by username. After five failed attempts the username
+ * is locked for one minute ({@link AppConstants}); a successful login clears
+ * the counter. Unknown usernames are tracked too, so the lockout never reveals
+ * whether an account exists.
  */
 @ApplicationScoped
 public class LoginAttemptService {
 
-    static final int MAX_FAILED_ATTEMPTS = 5;
-    static final Duration LOCK_DURATION = Duration.ofMinutes(1);
-
     private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
 
+    /** True while the username is inside its lockout window. */
     public boolean isLocked(String username) {
         return isLocked(username, Instant.now());
     }
@@ -38,6 +36,7 @@ public class LoginAttemptService {
         return false;
     }
 
+    /** Records one failed attempt and locks the username at the limit. */
     public void recordFailure(String username) {
         recordFailure(username, Instant.now());
     }
@@ -52,13 +51,14 @@ public class LoginAttemptService {
                 existing = null;
             }
             int failures = (existing == null ? 0 : existing.failures()) + 1;
-            if (failures >= MAX_FAILED_ATTEMPTS) {
-                return new Attempt(failures, now.plus(LOCK_DURATION));
+            if (failures >= AppConstants.MAX_FAILED_LOGIN_ATTEMPTS) {
+                return new Attempt(failures, now.plus(AppConstants.LOGIN_LOCK_DURATION));
             }
             return new Attempt(failures, null);
         });
     }
 
+    /** Clears failures and any lockout after a successful login. */
     public void reset(String username) {
         attempts.remove(key(username));
     }

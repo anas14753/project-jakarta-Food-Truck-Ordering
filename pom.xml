@@ -22,6 +22,7 @@
         <hibernate.version>7.4.18.Final</hibernate.version>
         <yasson.version>3.0.5</yasson.version>
         <resteasy.version>7.0.3.Final</resteasy.version>
+        <jbcrypt.version>0.4</jbcrypt.version>
     </properties>
 
     <dependencies>
@@ -31,6 +32,13 @@
             <artifactId>jakarta.jakartaee-api</artifactId>
             <version>${jakartaee.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- Password hashing (PDF requires BCrypt, cost at least 10). -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>${jbcrypt.version}</version>
         </dependency>
 
         <!-- Unit testing -->

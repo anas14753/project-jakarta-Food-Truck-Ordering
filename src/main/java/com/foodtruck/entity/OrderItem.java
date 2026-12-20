@@ -1,5 +1,6 @@
 package com.foodtruck.entity;
 
+import com.foodtruck.AppConstants;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -46,8 +47,8 @@ public class OrderItem {
     @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 
-    @Min(1)
-    @Max(20)
+    @Min(AppConstants.MIN_QUANTITY)
+    @Max(AppConstants.MAX_QUANTITY)
     @Column(nullable = false)
     private int quantity;
 

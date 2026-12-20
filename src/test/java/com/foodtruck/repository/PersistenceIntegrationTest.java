@@ -394,19 +394,20 @@ class PersistenceIntegrationTest {
     }
 
     @Test
-    void importSqlSeedsKitchenAndAdminUsersWithPbkdf2Hashes() {
+    void importSqlSeedsKitchenAndAdminUsersWithBcryptHashes() {
         PasswordHasher hasher = new PasswordHasher();
 
         User chef = users.findByUsername("chef");
         assertNotNull(chef);
         assertEquals(Role.KITCHEN, chef.getRole());
-        assertTrue(chef.getPasswordHash().startsWith("pbkdf2_sha256$"));
+        assertTrue(chef.getPasswordHash().startsWith("$2a$12$"));
         assertTrue(hasher.matches("kitchen123", chef.getPasswordHash()));
         assertFalse(hasher.matches("wrong", chef.getPasswordHash()));
 
         User admin = users.findByUsername("admin");
         assertNotNull(admin);
         assertEquals(Role.ADMIN, admin.getRole());
+        assertTrue(admin.getPasswordHash().startsWith("$2a$12$"));
         assertTrue(hasher.matches("admin123", admin.getPasswordHash()));
 
         Object storedRole = em.createNativeQuery("SELECT role FROM users WHERE username = 'chef'")

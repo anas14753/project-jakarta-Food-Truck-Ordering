@@ -2,6 +2,7 @@ package com.foodtruck.web;
 
 import com.foodtruck.entity.OrderStatus;
 
+/** One legal status-change button shown on the kitchen dashboard. */
 public class KitchenAction {
 
     private final OrderStatus target;

@@ -54,6 +54,20 @@ class ApiExceptionMapperTest {
     }
 
     @Test
+    void wrongMethodBecomes405() {
+        assertError(new ApiJaxrsNotAllowedExceptionMapper()
+                .toResponse(new jakarta.ws.rs.NotAllowedException("DELETE")),
+                405, "Method not allowed.");
+    }
+
+    @Test
+    void unknownApiPathBecomesGenericJson404() {
+        assertError(new ApiJaxrsNotFoundExceptionMapper()
+                .toResponse(new jakarta.ws.rs.NotFoundException()),
+                404, "Not found.");
+    }
+
+    @Test
     void emptyMessageFallsBackToGenericError() {
         assertError(new ApiIllegalArgumentExceptionMapper()
                 .toResponse(new IllegalArgumentException("  ")),

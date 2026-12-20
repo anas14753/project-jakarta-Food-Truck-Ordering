@@ -12,7 +12,7 @@ import java.io.IOException;
  * Entry point for the application. Exposes the welcome page at the context
  * root and at {@code /home}.
  */
-@WebServlet(name = "HomeServlet", urlPatterns = {"", "/home"})
+@WebServlet(name = "HomeServlet", urlPatterns = {"", WebPaths.HOME})
 public class HomeServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

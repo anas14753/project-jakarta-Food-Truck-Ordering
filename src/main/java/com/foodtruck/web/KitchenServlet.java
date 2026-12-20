@@ -21,7 +21,7 @@ import java.util.Locale;
  * OrderService to change one order's status, stores a flash message (success
  * or conflict), and redirects back to GET /kitchen (Post/Redirect/Get).
  */
-@WebServlet(name = "KitchenServlet", urlPatterns = {"/kitchen"})
+@WebServlet(name = "KitchenServlet", urlPatterns = {WebPaths.KITCHEN})
 public class KitchenServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -73,7 +73,7 @@ public class KitchenServlet extends HttpServlet {
         }
         HttpSession session = request.getSession();
         session.setAttribute(FLASH_ATTRIBUTE, message);
-        response.sendRedirect(request.getContextPath() + "/kitchen");
+        response.sendRedirect(request.getContextPath() + WebPaths.KITCHEN);
     }
 
     private static Long parseLong(String raw, String field) {

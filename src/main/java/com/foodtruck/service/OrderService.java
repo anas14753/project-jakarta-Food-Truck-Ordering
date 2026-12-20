@@ -1,5 +1,6 @@
 package com.foodtruck.service;
 
+import com.foodtruck.AppConstants;
 import com.foodtruck.entity.MenuItem;
 import com.foodtruck.entity.Order;
 import com.foodtruck.entity.OrderItem;
@@ -63,6 +64,12 @@ public class OrderService {
         this.readyEvents = readyEvents;
     }
 
+    /**
+     * Creates one order for the cart after validating quantities, current
+     * menu availability and the customer name. Names, prices, line totals and
+     * the grand total are computed on the server; the order is saved with a
+     * new pickup number in the same transaction.
+     */
     @TransactionAttribute(TransactionAttributeType.REQUIRED)
     public Order placeOrder(Cart cart, String customerName) {
         if (cart == null || cart.isEmpty()) {
@@ -79,10 +86,8 @@ public class OrderService {
             Long itemId = entry.getKey();
             Integer rawQuantity = entry.getValue();
             int quantity = rawQuantity == null ? 0 : rawQuantity;
-            if (quantity < CartService.MIN_QUANTITY || quantity > CartService.MAX_QUANTITY) {
-                throw new IllegalArgumentException(
-                        "Quantity must be between " + CartService.MIN_QUANTITY
-                                + " and " + CartService.MAX_QUANTITY + ".");
+            if (quantity < AppConstants.MIN_QUANTITY || quantity > AppConstants.MAX_QUANTITY) {
+                throw new IllegalArgumentException(AppConstants.QUANTITY_RANGE_MESSAGE);
             }
             MenuItem item = itemId == null ? null : menuItemRepository.findById(itemId);
             if (item == null) {

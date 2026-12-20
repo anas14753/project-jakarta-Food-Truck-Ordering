@@ -1,15 +1,19 @@
 package com.foodtruck.service;
 
+import jakarta.enterprise.context.SessionScoped;
+
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Cart state kept in the HTTP session. It stores only menu item ids and
- * quantities; names and prices are always read from the database when the
- * cart is displayed or priced.
+ * CDI session-scoped cart bean. The container creates one instance per browser
+ * session, so two browsers never share quantities. It stores only menu item
+ * ids and quantities; names and prices are always read from the database when
+ * the cart is displayed or priced.
  */
+@SessionScoped
 public class Cart implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -28,11 +32,15 @@ public class Cart implements Serializable {
         return quantities.isEmpty();
     }
 
-    void setQuantity(Long itemId, int quantity) {
+    public void setQuantity(Long itemId, int quantity) {
         quantities.put(itemId, quantity);
     }
 
-    void remove(Long itemId) {
+    public void remove(Long itemId) {
         quantities.remove(itemId);
+    }
+
+    public void clear() {
+        quantities.clear();
     }
 }

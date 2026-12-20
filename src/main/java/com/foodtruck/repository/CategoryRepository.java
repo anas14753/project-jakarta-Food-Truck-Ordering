@@ -51,9 +51,4 @@ public class CategoryRepository {
         }
         return em.merge(category);
     }
-
-    public void delete(Category category) {
-        Category managed = em.contains(category) ? category : em.merge(category);
-        em.remove(managed);
-    }
 }
