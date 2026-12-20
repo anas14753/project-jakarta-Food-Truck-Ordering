@@ -10,14 +10,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -42,17 +40,18 @@ class CartServletTest {
     @Mock
     private RequestDispatcher dispatcher;
 
+    private final Cart cart = new Cart();
+
     private CartServlet servlet() {
         CartServlet servlet = new CartServlet();
         servlet.setCartService(cartService);
+        servlet.setCart(cart);
         return servlet;
     }
 
     @Test
     void doPostAddCallsServiceAndRedirectsToGetCart() throws Exception {
-        Cart cart = new Cart();
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(request.getParameter("action")).thenReturn("add");
         when(request.getParameter("itemId")).thenReturn("1");
         when(request.getParameter("quantity")).thenReturn("3");
@@ -67,9 +66,8 @@ class CartServletTest {
     }
 
     @Test
-    void doPostCreatesCartInSessionWhenMissing() throws Exception {
+    void doPostUsesInjectedSessionCartAndDoesNotTouchSessionCartAttribute() throws Exception {
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(null);
         when(request.getParameter("action")).thenReturn("add");
         when(request.getParameter("itemId")).thenReturn("1");
         when(request.getParameter("quantity")).thenReturn("2");
@@ -77,17 +75,14 @@ class CartServletTest {
 
         servlet().doPost(request, response);
 
-        ArgumentCaptor<Cart> cartCaptor = ArgumentCaptor.forClass(Cart.class);
-        verify(session).setAttribute(eq(CartServlet.CART_ATTRIBUTE), cartCaptor.capture());
-        assertNotNull(cartCaptor.getValue());
-        verify(cartService).addItem(cartCaptor.getValue(), 1L, 2);
+        verify(cartService).addItem(cart, 1L, 2);
+        verify(session, never()).getAttribute("cart");
+        verify(session, never()).setAttribute(eq("cart"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void doPostUpdateAndRemoveDispatchToService() throws Exception {
-        Cart cart = new Cart();
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(request.getContextPath()).thenReturn("/foodtruck");
 
         when(request.getParameter("action")).thenReturn("update");
@@ -106,9 +101,7 @@ class CartServletTest {
 
     @Test
     void doPostServiceErrorBecomesFlashMessageAndStillRedirects() throws Exception {
-        Cart cart = new Cart();
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(request.getParameter("action")).thenReturn("add");
         when(request.getParameter("itemId")).thenReturn("1");
         when(request.getParameter("quantity")).thenReturn("21");
@@ -124,9 +117,7 @@ class CartServletTest {
 
     @Test
     void doPostMalformedQuantityDoesNotCallService() throws Exception {
-        Cart cart = new Cart();
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(request.getParameter("action")).thenReturn("add");
         when(request.getParameter("itemId")).thenReturn("1");
         when(request.getParameter("quantity")).thenReturn("abc");
@@ -134,19 +125,19 @@ class CartServletTest {
 
         servlet().doPost(request, response);
 
-        verify(cartService, never()).addItem(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(cartService, never()).addItem(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
         verify(session).setAttribute(CartServlet.FLASH_ATTRIBUTE, "Quantity must be between 1 and 20.");
         verify(response).sendRedirect("/foodtruck/cart");
     }
 
     @Test
     void doGetSetsCartViewShowsFlashOnceAndForwards() throws Exception {
-        Cart cart = new Cart();
-        CartLine line = new CartLine(1L, "Classic Burger", new BigDecimal("8.50"), 2, new BigDecimal("17.00"));
+        CartLine line = new CartLine(1L, "Classic Burger", new BigDecimal("8.50"), 2,
+                new BigDecimal("17.00"));
         CartView view = new CartView(List.of(line), new BigDecimal("17.00"));
 
         when(request.getSession()).thenReturn(session);
-        when(session.getAttribute(CartServlet.CART_ATTRIBUTE)).thenReturn(cart);
         when(cartService.getCart(cart)).thenReturn(view);
         when(session.getAttribute(CartServlet.FLASH_ATTRIBUTE)).thenReturn("Item added to your cart.");
         when(request.getSession(true)).thenReturn(session);

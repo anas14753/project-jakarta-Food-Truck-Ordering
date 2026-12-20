@@ -1,6 +1,6 @@
 Food Truck Step 10b security tests
 Target: http://localhost:8080/foodtruck (localhost only)
-Started: 2026-12-20 11:24:56
+Started: 2026-12-20 11:36:42
 INFO preflight GET /menu | HTTP 200
 INFO login chef=True admin=True
 
@@ -60,5 +60,5 @@ PASS BRUTE-01 Five wrong passwords are rejected | HTTP 200,200,200,200,200 | All
 PASS BRUTE-02 Login throttling starts after 5 failures | HTTP 429 | 6th attempt throttled after 5 failures for that username
 
 Summary: 35 passed, 0 failed, 35 checks total
-Finished: 2026-12-20 11:25:01
+Finished: 2026-12-20 11:36:50
 Results file: C:\Users\LENOVO\Desktop\project jee jakarta\docs\security-results.txt
