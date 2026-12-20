@@ -1,0 +1,182 @@
+# Food Truck REST API examples
+#
+# Base URL when deployed as foodtruck.war on WildFly:
+@baseUrl = http://localhost:8080/foodtruck
+#
+# Public endpoints need no login. Kitchen endpoints need a KITCHEN session.
+# Login is the normal HTML form:
+#   1. GET /login and read the hidden csrfToken plus the JSESSIONID cookie.
+#   2. POST /login with username=chef, password=kitchen123 and that csrfToken.
+#      The response sets a new JSESSIONID; use it as the Cookie below.
+#
+# PowerShell helper (run from the repository root):
+#   $jar = "$env:TEMP\kitchen-cookies.txt"
+#   $page = curl.exe -sS -c $jar "$baseUrl/login"
+#   $csrf = [regex]::Match($page, 'name="csrfToken" value="([^"]+)"').Groups[1].Value
+#   curl.exe -sS -i -c $jar -b $jar -X POST "$baseUrl/login" `
+#     --data-urlencode "username=chef" --data-urlencode "password=kitchen123" `
+#     --data-urlencode "csrfToken=$csrf"
+#   # Then use -b $jar on the requests below, or copy JSESSIONID from $jar.
+#
+# Every error body is {"error":"..."} with HTTP 400, 401, 403, 404 or 409.
+# Do not send a CSRF token to /api paths; the session cookie is the credential.
+
+### 1. Public menu - 200
+GET {{baseUrl}}/api/menu
+Accept: application/json
+
+### 2. Place an order - 201 Created + Location: /foodtruck/api/orders/P-0001
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "customerName": "Alice",
+  "items": [
+    {"itemId": 1, "quantity": 2},
+    {"itemId": 4, "quantity": 1}
+  ]
+}
+
+### 3. Look up an order by pickup number - 200
+GET {{baseUrl}}/api/orders/P-0001
+Accept: application/json
+
+### 4. Unknown pickup number - 404
+GET {{baseUrl}}/api/orders/P-9999
+Accept: application/json
+
+### 5. Empty cart - 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "customerName": "Alice",
+  "items": []
+}
+
+### 6. Unavailable item (Veggie Burger, itemId 3) - 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "items": [
+    {"itemId": 3, "quantity": 1}
+  ]
+}
+
+### 7. Quantity outside 1..20 - 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "items": [
+    {"itemId": 1, "quantity": 21}
+  ]
+}
+
+### 8. Malformed JSON - 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+Accept: application/json
+
+{"items":[{"itemId":1,"quantity":2}
+
+### 9. Kitchen queue without a session - 401
+GET {{baseUrl}}/api/kitchen/queue
+Accept: application/json
+
+### 10. PATCH status without a session - 401
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+
+{"status": "PREPARING", "version": 0}
+
+### 11. Kitchen queue as KITCHEN - 200
+GET {{baseUrl}}/api/kitchen/queue
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+### 12. Move RECEIVED -> PREPARING as KITCHEN - 200
+# Use the id and version returned by POST /api/orders or GET /api/orders/{number}.
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "PREPARING", "version": 0}
+
+### 13. Move PREPARING -> READY as KITCHEN - 200 (one notification in the log)
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "READY", "version": 1}
+
+### 14. Illegal transition READY -> PREPARING - 409
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "PREPARING", "version": 2}
+
+### 15. Stale version - 409
+# Repeat request 12 with the old version after someone already changed the order.
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "PREPARING", "version": 0}
+
+### 16. Unknown order id - 404
+PATCH {{baseUrl}}/api/orders/999999/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "PREPARING", "version": 0}
+
+### 17. Non-numeric order id - 400
+PATCH {{baseUrl}}/api/orders/not-a-number/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "PREPARING", "version": 0}
+
+### 18. Unknown status - 400
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "FLYING", "version": 2}
+
+### 19. Missing version - 400
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<kitchen-session-id>
+
+{"status": "READY"}
+
+### 20. Admin session on a KITCHEN-only endpoint - 403
+# Log in as admin/admin123, then call either kitchen endpoint with that cookie.
+GET {{baseUrl}}/api/kitchen/queue
+Accept: application/json
+Cookie: JSESSIONID=<admin-session-id>
+
+### 21. Admin PATCH - 403
+PATCH {{baseUrl}}/api/orders/1/status
+Content-Type: application/json
+Accept: application/json
+Cookie: JSESSIONID=<admin-session-id>
+
+{"status": "READY", "version": 2}

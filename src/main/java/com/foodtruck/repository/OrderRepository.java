@@ -20,7 +20,12 @@ public class OrderRepository {
     }
 
     public Order findById(Long id) {
-        return em.find(Order.class, id);
+        return em.createQuery(
+                        "SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items "
+                                + "WHERE o.id = :id",
+                        Order.class)
+                .setParameter("id", id)
+                .getResultList().stream().findFirst().orElse(null);
     }
 
     public List<String> findAllPickupNumbers() {

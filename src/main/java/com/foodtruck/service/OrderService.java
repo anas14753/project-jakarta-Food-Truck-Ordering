@@ -136,7 +136,7 @@ public class OrderService {
         }
         Order order = orderRepository.findById(orderId);
         if (order == null) {
-            throw new IllegalArgumentException("Order " + orderId + " was not found.");
+            throw new NotFoundException("Order " + orderId + " was not found.");
         }
         if (!expectedVersion.equals(order.getVersion())) {
             throw new ConflictException("Order " + order.getPickupNumber()

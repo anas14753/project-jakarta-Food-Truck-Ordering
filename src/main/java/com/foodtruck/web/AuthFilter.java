@@ -19,8 +19,8 @@ import java.io.IOException;
  *   <li>Pages: {@code /kitchen/*} needs KITCHEN or ADMIN; {@code /admin/*}
  *       needs ADMIN. Anonymous users are redirected to {@code /login}; a
  *       logged-in user without the required role gets HTTP 403.</li>
- *   <li>API paths: {@code /api/kitchen/*} and PATCH order-status need KITCHEN
- *       or ADMIN; {@code /api/admin/*} needs ADMIN. Failures return JSON with
+ *   <li>API paths: {@code /api/kitchen/*} and PATCH order-status need
+ *       KITCHEN; {@code /api/admin/*} needs ADMIN. Failures return JSON with
  *       401 (not logged in) or 403 (wrong role).</li>
  *   <li>CSRF: protected page requests that change state (POST/PUT/PATCH/DELETE)
  *       must send the session token as the {@code csrfToken} form parameter.</li>
@@ -41,7 +41,7 @@ public class AuthFilter implements Filter {
 
         if (path.startsWith("/api/")) {
             if (isPathOrSubpath(path, "/api/kitchen")) {
-                if (!allowApi(request, response, Role.KITCHEN, Role.ADMIN)) {
+                if (!allowApi(request, response, Role.KITCHEN)) {
                     return;
                 }
             } else if (isPathOrSubpath(path, "/api/admin")) {
@@ -49,7 +49,7 @@ public class AuthFilter implements Filter {
                     return;
                 }
             } else if (isOrderStatusPatch(path, method)) {
-                if (!allowApi(request, response, Role.KITCHEN, Role.ADMIN)) {
+                if (!allowApi(request, response, Role.KITCHEN)) {
                     return;
                 }
             }

@@ -294,6 +294,7 @@ class PersistenceIntegrationTest {
         Order ready = orders.findById(orderId);
         assertEquals(OrderStatus.READY, ready.getStatus());
         assertEquals(2L, ready.getVersion());
+        assertEquals(1, ready.getItems().size());
         verify(readyEvents).fire(new OrderReadyEvent(orderId, pickupNumber));
 
         inTransaction(() -> orderService.changeStatus(orderId, OrderStatus.COLLECTED, 2L));
