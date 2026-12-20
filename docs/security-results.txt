@@ -1,6 +1,6 @@
 Food Truck Step 10b security tests
 Target: http://localhost:8080/foodtruck (localhost only)
-Started: 2026-12-20 04:38:20
+Started: 2026-12-20 05:10:10
 INFO preflight GET /menu | HTTP 200
 INFO login chef=True admin=True
 
@@ -18,7 +18,7 @@ PASS AUTH-10 ADMIN GET /admin | HTTP 200 | ADMIN can open /admin
 
 === IDOR on pickup numbers ===
 INFO create IDOR probe order | HTTP 201
-INFO IDOR probe order pickup=P-0002 id=2
+INFO IDOR probe order pickup=P-0001 id=1
 PASS IDOR-01 Unknown pickup number | HTTP 404 | Unknown pickup returns 404 JSON
 PASS IDOR-02 Public pickup lookup exposes no secrets | HTTP 200 | Public lookup returns order DTO without password/session fields
 PASS IDOR-03 Sequential pickup lookup does not expose customer data | HTTP 200 | No extra customer identifier exposed by unauthenticated lookup
@@ -26,7 +26,7 @@ PASS IDOR-04 Unauthenticated PATCH using known order id | HTTP 401 | Known order
 
 === XSS probe on customer name ===
 INFO create XSS probe order | HTTP 201
-INFO XSS probe order pickup=P-0003 id=3
+INFO XSS probe order pickup=P-0002 id=2
 PASS XSS-01 Stored customer name on /kitchen | HTTP 200 | Customer name escaped on kitchen page
 PASS XSS-02 Stored customer name on /orders/status | HTTP 200 | Public status page omits customer name; no raw XSS payload
 PASS XSS-03 Stored customer name on /orders/confirmation | HTTP 200 | Public confirmation page omits customer name; no raw XSS payload
@@ -60,5 +60,5 @@ PASS BRUTE-01 Five wrong passwords are rejected | HTTP 200,200,200,200,200 | All
 PASS BRUTE-02 Login throttling starts after 5 failures | HTTP 429 | 6th attempt throttled after 5 failures for that username
 
 Summary: 35 passed, 0 failed, 35 checks total
-Finished: 2026-12-20 04:38:25
+Finished: 2026-12-20 05:10:14
 Results file: C:\Users\LENOVO\Desktop\project jee jakarta\docs\security-results.txt
