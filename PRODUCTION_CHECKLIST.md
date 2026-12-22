@@ -36,7 +36,7 @@ given for every item. Full command output from the production run is saved in
 | HTTPS / TLS | **NOT DONE** | No HTTPS listener or certificate is configured; the verified deployment is HTTP on loopback only (`127.0.0.1:8080`). Configure an HTTPS connector or TLS reverse proxy and then enable `Secure` + `SameSite` cookies. |
 | Database least privilege | **NOT DONE** | The local Docker database uses `POSTGRES_USER` (the container superuser) as the application user and table owner. For production create a separate migration owner and a restricted application role with only needed DML privileges, and point the WildFly datasource at that role. |
 | Automated backups / monitoring | **NOT DONE** | Manual backup/restore is documented and tested. Add a scheduled encrypted backup job, retention, restore drills and monitoring/alerting for production. |
-| Production documentation set | **NOT DONE** | Pending item (e) of the approved Step 11 order: full `README.md` (dev and production sections, per-test-class sentences), `docs/api.md`, `docs/erd.md`, `docs/security.md`, `AI_USAGE.md` draft. `docs/api.http` already exists as request examples. |
+| Production documentation set | **DONE** | All documents now exist in the repository: `README.md` (dev and production steps, per-test-class sentences), `docs/api.md` and `docs/api.http`, `docs/erd.md`, `docs/security.md` (one-page summary) with `docs/security-details.md` (full details), and `AI_USAGE.md` (reviewed by the student, 20 rows in their own words). |
 
 ## 3. Repeatable production setup steps
 
@@ -174,13 +174,11 @@ The backup/restore was tested against a scratch database on 2026-12-20; see
 
 ## 5. Open production gaps
 
-The following are not done and block calling this production-ready:
+The following were open on 2026-12-20; items 1-5 still block calling this production-ready, and item 6 is now done:
 
 1. HTTPS/TLS, `Secure` and `SameSite` session cookies.
 2. Changing or disabling the two documented demo accounts in production.
 3. Failed-login/security audit logging and log shipping/retention.
 4. A least-privilege database role instead of the container superuser.
 5. Scheduled encrypted backups, restore drills and monitoring.
-6. The remaining submission documentation (item (e)): full README with
-   production steps, `docs/api.md`, `docs/erd.md`, `docs/security.md`,
-   `AI_USAGE.md`.
+6. **DONE:** the submission documentation (item (e)) now exists: `README.md` (dev and production steps, per-test-class sentences), `docs/api.md` and `docs/api.http`, `docs/erd.md`, `docs/security.md` (one-page summary) with `docs/security-details.md` (full details), and `AI_USAGE.md` (reviewed by the student in their own words). This item is closed.

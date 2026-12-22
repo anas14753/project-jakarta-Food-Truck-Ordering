@@ -5,7 +5,7 @@ Food Truck Ordering is a Jakarta EE 11 web application where customers browse a 
 - Local URL: `http://localhost:8080/foodtruck`
 - Demo staff accounts: `chef` / `kitchen123` (`KITCHEN`) and `admin` / `admin123` (`ADMIN`). There are no customer accounts.
 - API request examples: `docs/api.http` · API reference: `docs/api.md`
-- ER diagram: `docs/erd.md` · Security overview: `docs/security.md`
+- ER diagram: `docs/erd.md` · Security overview: `docs/security.md` · Security details: `docs/security-details.md`
 
 ## Roles and permissions
 
@@ -15,7 +15,7 @@ Food Truck Ordering is a Jakarta EE 11 web application where customers browse a 
 | `KITCHEN` | `chef` / `kitchen123` | View `/kitchen` and submit legal status changes; call `GET /api/kitchen/queue` and `PATCH /api/orders/{id}/status`. Blocked with 403 from `/admin` and `/api/admin/*`. |
 | `ADMIN` | `admin` / `admin123` | View `/admin` and manage categories and menu items. The current filter also lets `ADMIN` open the `/kitchen` HTML page, but `ADMIN` is rejected with 403 JSON from the KITCHEN-only API endpoints (`/api/kitchen/queue` and `PATCH /api/orders/{id}/status`). |
 
-Authorization lives in one central servlet filter (`web/AuthFilter`); hidden buttons are only presentation. All state-changing HTML forms require the session `csrfToken`; the REST API uses the staff `JSESSIONID` session cookie without a CSRF form token. Details and known limits are in `docs/security.md`.
+Authorization lives in one central servlet filter (`web/AuthFilter`); hidden buttons are only presentation. All state-changing HTML forms require the session `csrfToken`; the REST API uses the staff `JSESSIONID` session cookie without a CSRF form token. Details and known limits are in `docs/security.md`; the full detail version is in `docs/security-details.md`.
 
 ## Requirements
 
@@ -135,7 +135,7 @@ What was tested: authentication bypass on `/kitchen`, `/admin` and protected API
 - **Login throttling:** `LoginAttemptService` locks a username for 1 minute after 5 failed logins; further attempts return 429 with `Retry-After: 60` and a generic message, and a successful login resets the counter.
 - **Central error pages and JSON mappers:** `ErrorServlet`, `web.xml` error mappings and JAX-RS exception mappers return generic messages only, while details are logged server-side.
 
-The current security design and its limits are documented in `docs/security.md`.
+The current security design and its limits are summarized in `docs/security.md`, with the full details in `docs/security-details.md`.
 
 ## Screenshots
 
@@ -169,10 +169,11 @@ Menu item photos are stored locally in `src/main/webapp/static/images/menu/` (8 
 
 - `docs/api.md` and `docs/api.http` — REST API reference and runnable request examples.
 - `docs/erd.md` — Mermaid entity-relationship diagram from the real entities/schema.
-- `docs/security.md` — where each security control lives and its limits.
+- `docs/security.md` — one-page summary: where each security control lives and its limits.
+- `docs/security-details.md` — full detailed version of the security overview with every check explained.
 - `docs/design-note.md` — original problem, users, user stories, ER diagrams and risks.
 - `PRODUCTION_CHECKLIST.md` and `docs/production-results.txt` — PostgreSQL production setup status and verified run.
 - `docs/security-urls.md`, `docs/security-results.txt`, `docs/concurrency-proof.ps1` — security/concurrency test details.
-- `AI_USAGE.md` — draft AI usage log with one row per AI-assisted step, each marked “to be reviewed by the student”.
+- `AI_USAGE.md` — AI usage log reviewed by the student, with one row per AI-assisted step.
 - `PROGRESS.md` — full step-by-step history and verified test results.
 
