@@ -1,28 +1,21 @@
 # Design Note: Food Truck Ordering System
 
-> **Note for student:** Review this one-page design note and rewrite it in your own words before moving on.
-
 ## 1. Problem
-A busy food truck takes orders at the window, creating a sidewalk queue and confusion about what to cook next. Customers need to browse the menu, order ahead with a pickup number, and check when their food is ready without crowding the counter. Kitchen staff need a live queue showing active orders in arrival order and a safe way to update order statuses.
+At a food truck, the queue blocks the sidewalk. Customers want to order ahead and know when their food is ready. The kitchen wants one screen that shows what to cook next. So I built a small ordering system with a clear status flow.
 
 ## 2. Users
-- **Customers:** Walk-up or ahead-of-time diners using the web UI (or public REST endpoints) with no account required.
-- **Kitchen Staff:** Cooks/expediters working the truck screen who prepare orders and advance order statuses.
-- **Admin:** Truck owner/manager who maintains menu categories, items, prices, and availability.
+There are three kinds of users: customers, kitchen staff and the admin (the owner who manages the menu). Customers do not need an account.
 
 ## 3. Roles
-- **Anonymous Customer:** Browse public menu, manage a session-scoped shopping cart, place an order, and track order status by pickup number.
-- **`KITCHEN`:** Authenticated staff role. Views the active kitchen queue (`RECEIVED`, `PREPARING`, `READY`) oldest-first and performs legal status transitions.
-- **`ADMIN`:** Authenticated manager role. Creates/edits categories and menu items, toggles item availability (never deletes items referenced by past orders), and can view/manage kitchen operations if needed.
+A customer can browse the menu, fill a cart, place an order and check the status with a pickup number, without logging in. The kitchen role can see the active orders, oldest first, and move an order to the next status or cancel it only when it is still RECEIVED. The admin can manage categories and menu items, change prices and switch availability, but items used in past orders are disabled, never deleted.
 
 ## 4. User Stories
-1. **Browse menu:** As a customer, I want to view menu items grouped by category with prices and availability so I only select items currently on sale.
-2. **Manage session cart:** As a customer, I want to add, update (quantity 1–20), and remove items in my session cart so I can see an accurate server-computed total before checkout.
-3. **Place order:** As a customer, I want to submit my cart and receive a unique pickup number so I can wait away from the sidewalk queue.
-4. **Track order:** As a customer, I want to check my order status by pickup number so I know when it moves from `RECEIVED` to `PREPARING` to `READY`.
-5. **Work kitchen queue:** As a kitchen staff member, I want to view active orders oldest-first and click only valid next-status buttons so I never skip a step or move an order backwards.
-6. **Prevent concurrent double-updates:** As a kitchen staff member, I want a conflicting status update from another screen to fail cleanly (HTTP 409 / conflict message) so two screens never advance the same order twice or send duplicate notifications.
-7. **Manage menu safely:** As an admin, I want to add/edit categories and menu items and toggle availability so menu updates appear immediately without altering prices on past orders.
+1. As a customer, I want to see the menu by category so that I can choose what to eat.
+2. As a customer, I want to change quantities in my cart so that my order is correct.
+3. As a customer, I want a pickup number so that I can follow my order.
+4. As a kitchen worker, I want the oldest orders first so that I cook in the right order.
+5. As a kitchen worker, I want illegal status changes refused so that the queue stays reliable.
+6. As an admin, I want to mark an item unavailable so that nobody can order it.
 
 ## 5. ER Diagram
 
@@ -74,15 +67,8 @@ erDiagram
 ```
 
 ## 6. The Hard Part: Order State Machine & Optimistic Concurrency
-An order follows a strict directed lifecycle:
-- `RECEIVED` -> `PREPARING` -> `READY` -> `COLLECTED`
-- `RECEIVED` -> `CANCELLED`
-- All other transitions (backwards, skipping steps, or cancelling after `RECEIVED`) are illegal.
-
-This rule lives in **one place**: `canTransitionTo(OrderStatus target)` on the `OrderStatus` enum, enforced exclusively inside `OrderService.changeStatus(Long orderId, OrderStatus target, long expectedVersion)`.
-- Illegal transitions or version mismatches throw a `ConflictException` (mapped to HTTP `409` in JAX-RS and a clear conflict message in the JSP dashboard) and roll back the transaction.
-- `Order` carries a JPA `@Version` field. If two kitchen screens both try to move the same order from `PREPARING` to `READY` at the same time, the first commits and fires a CDI event observed with `TransactionPhase.AFTER_SUCCESS` (logging one notification); the second fails with `OptimisticLockException`, which is converted into `ConflictException` (HTTP `409`), rolls back, and emits **no** second notification.
+An order moves RECEIVED, PREPARING, READY, COLLECTED. It can be cancelled only from RECEIVED. It cannot go backwards, skip a step or be cancelled after it is collected. The rule lives in one place in the service layer (OrderStatus.canTransitionTo and OrderService.changeStatus), not in the JSP or the servlets. An illegal change is refused with a clear message and HTTP 409. I use optimistic locking (@Version) so that two kitchen screens cannot both move the same order from PREPARING to READY and send two notifications.
 
 ## 7. Two Risks
-1. **Race condition & duplicate notifications on kitchen tablets:** Two kitchen staff clicking "Mark Ready" simultaneously could both pass a naive Java status check and send two "Order Ready" notifications. *Mitigation:* enforce `@Version` optimistic locking on `Order`, validate `expectedVersion` in `OrderService.changeStatus`, translate `OptimisticLockException` to `ConflictException` (HTTP 409), and fire notifications only via `@Observes(during = TransactionPhase.AFTER_SUCCESS)`.
-2. **Stale prices, unavailable items, or broken order history:** If cart totals relied on browser-submitted prices or if an admin deleted an item used in past orders, totals could be tampered with or historical receipts corrupted. *Mitigation:* `OrderService.placeOrder` re-reads prices and availability from the database inside one transaction, snapshots `item_name` and `unit_price` into `order_item`, and blocks deletion of any `menu_item` referenced by existing orders (using the `available` flag instead).
+1. Two kitchen screens change the same order at the same time. I handle it with @Version, a version check in the service, and the notification sent only after the commit.
+2. The cart in the session can be out of date (the price changed or an item became unavailable). I handle it by reading every item and price from the database when the order is placed.
