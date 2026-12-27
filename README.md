@@ -6,6 +6,7 @@ Food Truck Ordering is a Jakarta EE 11 web application where customers browse a 
 - Demo staff accounts: `chef` / `kitchen123` (`KITCHEN`) and `admin` / `admin123` (`ADMIN`). There are no customer accounts.
 - API request examples: `docs/api.http` · API reference: `docs/api.md`
 - ER diagram: `docs/erd.md` · Security overview: `docs/security.md` · Security details: `docs/security-details.md`
+- SQL with bound parameter values (R4 evidence): `docs/sql-log.txt`
 
 ## Roles and permissions
 
@@ -16,6 +17,118 @@ Food Truck Ordering is a Jakarta EE 11 web application where customers browse a 
 | `ADMIN` | `admin` / `admin123` | View `/admin` and manage categories and menu items. The current filter also lets `ADMIN` open the `/kitchen` HTML page, but `ADMIN` is rejected with 403 JSON from the KITCHEN-only API endpoints (`/api/kitchen/queue` and `PATCH /api/orders/{id}/status`). |
 
 Authorization lives in one central servlet filter (`web/AuthFilter`); hidden buttons are only presentation. All state-changing HTML forms require the session `csrfToken`; the REST API uses the staff `JSESSIONID` session cookie without a CSRF form token. Details and known limits are in `docs/security.md`; the full detail version is in `docs/security-details.md`.
+
+## Request path
+
+The two representative write requests below are drawn as plain ASCII so they stay readable when printed or exported to PDF.
+
+### `POST /orders` (customer checkout from the web cart)
+
+```text
+Browser (cart form)
+  |  POST /foodtruck/orders  (cookie JSESSIONID; form: customerName, csrfToken)
+  v
+AuthFilter (/*)
+  |  path = /orders (public page); POST is state-changing
+  |  AuthSession.isValidCsrf(request): form csrfToken must match session token
+  |-- missing/wrong token --> sendError(403), request stops --> /error (ErrorServlet) --> error.jsp
+  |  valid token
+  v
+OrderServlet.doPost
+  |  injected @SessionScoped Cart + @Stateless OrderService
+  |  calls OrderService.placeOrder(cart, customerName)
+  v
+OrderService.placeOrder  [@TransactionAttribute(REQUIRED), one JTA transaction]
+  |-- empty cart / bad name / unavailable item --> IllegalArgumentException
+  |      +--> OrderServlet sets one-time flash, keeps cart, HTTP 302 to /cart
+  |  per cart line: MenuItemRepository.findById(itemId)
+  |      -> JPA SELECT menu_item ... WHERE id=?  (availability and price from DB)
+  |  build Order and OrderItem snapshots (name, unit price, quantity, line total)
+  |  PickupNumberGenerator.nextPickupNumber()  [@Singleton, synchronized counter]
+  |      |-- first call: OrderRepository.findAllPickupNumbers() seeds the counter
+  |      +--> returns P-0001, P-0002, ...
+  |  OrderRepository.save(order) -> JPA INSERT orders + INSERT order_item
+  |  commit to H2 ExampleDS (dev) or PostgreSQL FoodTruckPostgresDS (prod)
+  v
+OrderServlet.doPost (after the transaction commits)
+  |  cart.clear()  (cleared only on success)
+  |  HTTP 302 Location: /foodtruck/orders/confirmation?number=P-0001  (PRG)
+  v
+Browser GET /foodtruck/orders/confirmation?number=P-0001
+  |  AuthFilter: public GET, allowed through
+  v
+OrderConfirmationServlet.doGet
+  |  OrderService.findByPickupNumber("P-0001")
+  |      -> OrderRepository.findByPickupNumber(...)  (LEFT JOIN FETCH items)
+  |  request attribute "order" = PublicOrderView (no customer name/id/total)
+  |  forward to WEB-INF/views/order-confirmation.jsp
+  v
+order-confirmation.jsp --> HTML response (JSTL/EL escaping)
+```
+
+### `PATCH /api/orders/{id}/status`
+
+```text
+API client / kitchen screen / curl
+  |  PATCH /foodtruck/api/orders/1/status
+  |  header: Content-Type: application/json, cookie JSESSIONID (KITCHEN)
+  |  body: {"status":"READY","version":2}
+  v
+AuthFilter (/*)
+  |  path starts with /api; PATCH /orders/{id}/status matches isOrderStatusPatch
+  |  allowApi(request, response, Role.KITCHEN)
+  |-- no staff session --> HTTP 401 JSON {"error":"Authentication required."}
+  |-- wrong role (ADMIN) --> HTTP 403 JSON {"error":"Insufficient role."}
+  |  KITCHEN session; API calls use the session cookie, not the HTML csrfToken
+  v
+JAX-RS /api (FoodTruckApplication) -> OrderResource.updateStatus(id, body)
+  |  parses id, status and version; invalid input -> 400 JSON via exception mapper
+  |  calls OrderService.changeStatus(id, target, expectedVersion)
+  v
+OrderService.changeStatus  [@TransactionAttribute(REQUIRED), one JTA transaction]
+  |  OrderRepository.findById(id) -> SELECT orders LEFT JOIN FETCH order_item
+  |-- order missing --> NotFoundException --> HTTP 404 JSON
+  |-- expectedVersion != order.version --> ConflictException (rolls back) --> 409 JSON
+  |-- !order.status.canTransitionTo(target) --> ConflictException (rolls back) --> 409 JSON
+  |  order.setStatus(target)
+  |  OrderRepository.flush()
+  |      -> UPDATE orders SET ..., version=? WHERE id=? AND version=?
+  |-- OptimisticLockException (other kitchen screen committed first)
+  |      --> ConflictException (rolls back) --> HTTP 409 JSON
+  |  if target == READY: fire OrderReadyEvent
+  |      -> OrderReadyNotifier @Observes(AFTER_SUCCESS) logs one notification after commit
+  |  commit to H2 ExampleDS (dev) or PostgreSQL FoodTruckPostgresDS (prod)
+  v
+OrderResource.updateStatus
+  |  OrderDto.from(changed)  (JSON DTO, never a JPA entity)
+  +--> HTTP 200 JSON with Content-Type: application/json
+       (includes pickupNumber, status, items, totalAmount and incremented version)
+```
+
+**R4 evidence - SQL with bound parameter values:** [`docs/sql-log.txt`](docs/sql-log.txt) contains real log lines captured on 2026-12-26 from the running dev WildFly (H2 `ExampleDS`, Hibernate ORM 7.4.5.Final). `org.hibernate.SQL` was set to `DEBUG` and `org.hibernate.orm.jdbc.bind` to `TRACE`; then one order was placed with `POST /api/orders` and its status was changed with `PATCH /api/orders/1/status`. Each SQL statement is followed by its actual `binding parameter (...) <- [...]` lines, including the optimistic-lock `UPDATE ... WHERE id=? AND version=?`. The header records the exact requests and that both loggers were removed afterwards while the root logger stayed at `INFO`.
+
+## Business layer: classes and scopes
+
+Every CDI/EJB class annotated with `@Stateless`, `@Singleton`, `@SessionScoped` or `@ApplicationScoped`, and why that scope was chosen:
+
+| Scope | Class | Why this scope |
+| --- | --- | --- |
+| `@Stateless` | `service.AuthService` | Stateless login check against `UserRepository` and `PasswordHasher`; pooled instances hold no per-request state. |
+| `@Stateless` | `service.OrderService` | Stateless transactional business rules for placing orders, changing status, pickup lookup and kitchen queue; all data is passed in or read from the database. |
+| `@Stateless` | `service.CartService` | Stateless cart operations; the cart state lives in the caller's `Cart` bean and prices are re-read from `MenuItemRepository`, so no server-side per-client state is needed here. |
+| `@Stateless` | `service.MenuService` | Stateless read-only menu query; no per-client state. |
+| `@Stateless` | `service.MenuAdminService` | Stateless admin operations with validation; each admin request is independent and gets its own transaction. |
+| `@Singleton` | `service.PickupNumberGenerator` | Exactly one shared in-memory counter and `synchronized` allocation method must serialize pickup-number generation across all concurrent checkouts; seeded from the database on first use. |
+| `@SessionScoped` | `service.Cart` | One cart per browser/HTTP session, so two browsers have separate quantities; holds only a `Serializable` map of item ids to quantities. |
+| `@ApplicationScoped` | `repository.UserRepository` | Stateless JPA data access bean sharing the container-managed `EntityManager` proxy; no per-client state. |
+| `@ApplicationScoped` | `repository.CategoryRepository` | Same stateless JPA repository pattern; one application-wide bean. |
+| `@ApplicationScoped` | `repository.MenuItemRepository` | Same stateless JPA repository pattern; one application-wide bean. |
+| `@ApplicationScoped` | `repository.OrderRepository` | Same stateless JPA repository pattern; one application-wide bean. |
+| `@ApplicationScoped` | `service.PasswordHasher` | Stateless BCrypt helper (cost 12) with no mutable state; one shared application bean. |
+| `@ApplicationScoped` | `service.LoginAttemptService` | One shared in-memory `ConcurrentHashMap` of failed-login counts and lockout times, so every login request for a username sees the same counter. |
+| `@ApplicationScoped` | `service.OrderReadyNotifier` | Application-wide CDI event observer that logs one READY notification after the order transaction commits; no per-client state. |
+
+The service methods that explicitly carry `@TransactionAttribute(TransactionAttributeType.REQUIRED)` are `OrderService.placeOrder(Cart, String)`, `OrderService.changeStatus(Long, OrderStatus, Long)`, `MenuAdminService.saveCategory(Long, String, String)`, `MenuAdminService.saveMenuItem(Long, String, String, String, String, boolean)`, `MenuAdminService.setAvailability(Long, boolean)` and `MenuAdminService.deleteMenuItem(Long)`. `@TransactionAttribute(REQUIRED)` is the EJB container-managed transaction boundary, the Jakarta EE equivalent of Spring's `@Transactional`: it is declared on service methods (not on servlets or repositories), so each service call runs in one JTA transaction and joins an existing transaction if one is already active; unannotated EJB business methods keep the EJB default of `REQUIRED` as well.
 
 ## Requirements
 
@@ -51,23 +164,95 @@ Build/test environment note: tests run under JDK 25 in this project; Surefire se
 
 ## Run for production (PostgreSQL + Docker)
 
-The `prod` Maven profile targets PostgreSQL through the JNDI datasource `java:jboss/datasources/FoodTruckPostgresDS` with `hibernate.hbm2ddl.auto=validate` and `hibernate.show_sql=false`. The schema is owned by `db/prod/schema.sql` and demo seed data by `db/prod/seed.sql`.
+The `prod` Maven profile targets PostgreSQL through the JNDI datasource `java:jboss/datasources/FoodTruckPostgresDS` with `hibernate.hbm2ddl.auto=validate` and `hibernate.show_sql=false`. The schema is owned by `db/prod/schema.sql` and the demo seed data by `db/prod/seed.sql`; `deploy/wildfly-postgres.cli` installs the PostgreSQL JDBC driver module and creates the datasource. The setup below was verified with WildFly 41.0.1.Final, PostgreSQL 16.4 (`postgres:16.4-alpine`), and PostgreSQL JDBC driver 42.7.4.
 
-1. Copy `.env.example` to `.env` and set `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD`. `.env` is gitignored; never commit real credentials.
-2. Start PostgreSQL 16.4 (published on `127.0.0.1:5432` only):
-   ```bash
+The commands are written for PowerShell from the repository root; bash equivalents are noted where quoting or input redirection differs. Never commit `.env`, real passwords or production password hashes.
+
+1. Create `.env` from the template and fill in every value (`.env` is ignored by Git):
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   # Values to set:
+   # POSTGRES_DB=foodtruck
+   # POSTGRES_USER=foodtruck_app
+   # POSTGRES_PASSWORD=<strong local password>
+   # DB_URL=jdbc:postgresql://127.0.0.1:5432/foodtruck
+   # DB_USER=foodtruck_app
+   # DB_PASSWORD=<same local password>
+   # POSTGRES_JDBC_JAR=C:/Users/<you>/.m2/repository/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
+   # Load .env into the current PowerShell session:
+   Get-Content .env | ForEach-Object {
+     if ($_ -match '^([A-Z_]+)=(.*)$') { Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2] }
+   }
+   ```
+   In bash/Git Bash use `set -a; . ./.env; set +a` instead of the PowerShell loader.
+
+2. Start PostgreSQL 16.4 (published on `127.0.0.1:5432` only), wait for `healthy`, then apply the schema and seed:
+   ```powershell
    docker compose up -d
+   docker compose ps
+   # Wait for foodtruck-postgres STATUS "Up ... (healthy)".
+   Get-Content -Raw db/prod/schema.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U $env:POSTGRES_USER -d $env:POSTGRES_DB
+   Get-Content -Raw db/prod/seed.sql   | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U $env:POSTGRES_USER -d $env:POSTGRES_DB
+   # Optional row check: 3 categories, 8 items, 2 demo users.
+   docker compose exec -T postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -c "SELECT count(*) AS categories FROM category; SELECT count(*) AS items FROM menu_item; SELECT username, role FROM users ORDER BY id;"
    ```
-3. Apply the schema and seed (after the container is healthy):
-   ```bash
-   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" < db/prod/schema.sql
-   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" < db/prod/seed.sql
-   ```
-4. Build the production WAR: `mvn clean package -Pprod`.
-5. Download the PostgreSQL JDBC driver (`postgresql-42.7.4.jar`), set `POSTGRES_JDBC_JAR`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, and run `deploy/wildfly-postgres.cli` through WildFly's `jboss-cli` with `--resolve-parameter-values` on a clean WildFly 41 installation.
-6. Deploy `target/foodtruck.war` and verify the health of the datasource and pages.
+   In bash use `< db/prod/schema.sql` and `< db/prod/seed.sql` instead of `Get-Content -Raw ... |`.
 
-`PRODUCTION_CHECKLIST.md` contains the exact verified commands, backup/restore steps and the production gaps that remain (HTTPS/`Secure`/`SameSite`, changing the demo accounts, least-privilege database user, failed-login audit logging, scheduled backups and monitoring). The full recorded run is in `docs/production-results.txt`.
+3. Download the pinned PostgreSQL JDBC driver and point `POSTGRES_JDBC_JAR` at the jar:
+   ```powershell
+   mvn dependency:get "-Dartifact=org.postgresql:postgresql:42.7.4" "-Dtransitive=false"
+   # Jar: $env:USERPROFILE\.m2\repository\org\postgresql\postgresql\42.7.4\postgresql-42.7.4.jar
+   # Set POSTGRES_JDBC_JAR in .env to that absolute path, then reload .env:
+   Get-Content .env | ForEach-Object {
+     if ($_ -match '^([A-Z_]+)=(.*)$') { Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2] }
+   }
+   Test-Path $env:POSTGRES_JDBC_JAR
+   ```
+   Direct Maven Central download alternative: `https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar`. The CLI script installs the jar as WildFly module `org.postgresql`; it is not bundled in the WAR.
+
+4. Build the production WAR and confirm the generated persistence unit:
+   ```powershell
+   mvn clean package -Pprod
+   Select-String -Path target\classes\META-INF\persistence.xml -Pattern 'FoodTruckPostgresDS|validate|show_sql'
+   # Expected: FoodTruckPostgresDS, validate, show_sql=false; 205 tests, BUILD SUCCESS.
+   ```
+
+5. Stop any running WildFly, start a clean WildFly 41, and run the CLI script from a second terminal in the repository root. `--resolve-parameter-values` is required so `${env.*}` references are expanded:
+   ```powershell
+   # Terminal 1 (use JDK 17+; JDK 25 was used for verification):
+   $env:JAVA_HOME = "C:\Users\<you>\.jdks\openjdk-25.0.2"
+   $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+   C:\wildfly-41\bin\standalone.bat
+
+   # Terminal 2 (after WildFly has started and .env is loaded):
+   Get-Content .env | ForEach-Object {
+     if ($_ -match '^([A-Z_]+)=(.*)$') { Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2] }
+   }
+   C:\wildfly-41\bin\jboss-cli.bat --connect --resolve-parameter-values --file=deploy/wildfly-postgres.cli
+   C:\wildfly-41\bin\jboss-cli.bat --connect --command="/subsystem=datasources/data-source=FoodTruckPostgresDS:test-connection-in-pool"
+   # Expected: "outcome" => "success" and "result" => [true].
+   ```
+
+6. Deploy `target/foodtruck.war` and smoke-test the production deployment:
+   ```powershell
+   Copy-Item target\foodtruck.war C:\wildfly-41\standalone\deployments\foodtruck.war -Force
+   # Wait for WFLYSRV0010: Deployed "foodtruck.war" (or WFLYSRV0016: Replaced deployment).
+   Select-String -Path C:\wildfly-41\standalone\log\server.log -Pattern 'WFLYSRV0010|WFLYSRV0016' | Select-Object -Last 1
+   curl.exe -sS -o NUL -w "%{http_code}`n" http://localhost:8080/foodtruck/menu
+   # Expected: 200
+
+   Set-Content -LiteralPath "$env:TEMP\order.json" -NoNewline -Encoding ascii -Value '{"customerName":"Alice","items":[{"itemId":1,"quantity":2},{"itemId":4,"quantity":1}]}'
+   curl.exe -sS -i -X POST http://localhost:8080/foodtruck/api/orders -H "Content-Type: application/json" --data-binary "@$env:TEMP\order.json"
+   # Expected: 201 Created, Location .../api/orders/P-0001, totalAmount 20.50
+   curl.exe -sS -i http://localhost:8080/foodtruck/api/orders/P-0001
+   # Expected: 200 application/json with pickupNumber, status and items
+   docker compose exec -T postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -c "SELECT id, pickup_number, customer_name, status, total_amount, version FROM orders ORDER BY id;"
+   # Expected: one row for P-0001 / Alice / RECEIVED / 20.50 / version 0
+   ```
+   In bash, post the order with `curl -sS -i -X POST http://localhost:8080/foodtruck/api/orders -H 'Content-Type: application/json' -d '{"customerName":"Alice","items":[{"itemId":1,"quantity":2},{"itemId":4,"quantity":1}]}'`. The server log should show `PostgreSQLDialect` and `jdbc:postgresql://127.0.0.1:5432/foodtruck` with no `ERROR`/`Exception` lines.
+
+Before exposing the application to real users, follow section 3, step 7 of `PRODUCTION_CHECKLIST.md` to rotate the demo staff passwords. `PRODUCTION_CHECKLIST.md` is the source of truth for DONE/NOT DONE statuses, exact HTTPS/`Secure`/`SameSite` steps, backup/restore steps and the production gaps that remain (HTTPS cookie flags, least-privilege database user, failed-login audit logging, scheduled backups and monitoring). The full recorded production run is in `docs/production-results.txt`. Stop PostgreSQL when finished with `docker compose stop` (the named volume keeps the data). To return to development, run `mvn clean package` (default dev H2 profile), restore a clean WildFly configuration without `FoodTruckPostgresDS`/`org.postgresql`, and redeploy the dev WAR.
 
 ## Run the tests
 
@@ -159,7 +344,7 @@ Menu item photos are stored locally in `src/main/webapp/static/images/menu/` (8 
 - **Sequential public pickup numbers:** pickup numbers are sequential (`P-0001`, `P-0002`, ...) and public lookup needs only the number, so someone can enumerate orders. Public lookup and pages return only status, pickup number and item snapshots (no customer name, total or internal id), but the order list can still be enumerated. There is no per-order secret lookup token or rate limiting on public lookups.
 - **Login lockout can lock out a real account:** lockout is tracked in memory per username for 1 minute after 5 failures and is not persisted or shared across cluster nodes. Anyone can deliberately lock `chef` or `admin` for a minute, and lockout resets if WildFly restarts. There is no IP-based throttling or CAPTCHA.
 - **No real payment or email:** placing an order takes no payment details and no payment gateway is integrated. No customer email/SMS is sent; the READY notification is an `AFTER_SUCCESS` CDI event that writes one server-log line via `OrderReadyNotifier`. There is no customer account or order history.
-- **HTTP-only demo:** the app is verified over plain HTTP on `127.0.0.1:8080`; the session cookie is `HttpOnly` but not `Secure`/`SameSite` because HTTPS is not configured. Demo accounts use published passwords and are not disabled or rotated. Production gaps are tracked in `PRODUCTION_CHECKLIST.md`.
+- **HTTP-only demo:** the app is verified over plain HTTP on `127.0.0.1:8080`; the session cookie is `HttpOnly` but not `Secure`/`SameSite`. Demo accounts use published passwords in the seeded database and are not disabled or rotated by the repository. Exact steps to enable HTTPS, `Secure` and `SameSite` cookies (NOT DONE / not yet verified in the delivered app) and the tested production staff password-rotation procedure are in `PRODUCTION_CHECKLIST.md`.
 - **Kitchen page for ADMIN:** the current filter allows `ADMIN` to open `/kitchen` (though not the KITCHEN-only API endpoints).
 - **Error-page and API details:** some container/in-container error responses outside the mapped paths may still vary; mapped error pages and API mappers return generic messages only.
 - **Development database resets:** the dev profile uses H2 `create-drop` with seed `import.sql`, so data resets on each deployment. The prod profile uses PostgreSQL with `validate` and explicit SQL scripts.
@@ -172,7 +357,8 @@ Menu item photos are stored locally in `src/main/webapp/static/images/menu/` (8 
 - `docs/security.md` — one-page summary: where each security control lives and its limits.
 - `docs/security-details.md` — full detailed version of the security overview with every check explained.
 - `docs/design-note.md` — original problem, users, user stories, ER diagrams and risks.
-- `PRODUCTION_CHECKLIST.md` and `docs/production-results.txt` — PostgreSQL production setup status and verified run.
+- `docs/sql-log.txt` — real Hibernate SQL and bind-parameter log lines (R4 evidence) from the dev WildFly.
+- `PRODUCTION_CHECKLIST.md` and `docs/production-results.txt` — PostgreSQL production setup status, tested staff password rotation, exact HTTPS/`Secure`/`SameSite` steps and the verified production run.
 - `docs/security-urls.md`, `docs/security-results.txt`, `docs/concurrency-proof.ps1` — security/concurrency test details.
 - `AI_USAGE.md` — AI usage log reviewed by the student, with one row per AI-assisted step.
 - `PROGRESS.md` — full step-by-step history and verified test results.

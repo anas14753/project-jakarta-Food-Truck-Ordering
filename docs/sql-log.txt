@@ -1,0 +1,153 @@
+Hibernate SQL with bound parameter values - Food Truck Ordering
+Captured: 2026-12-26 on branch step-12-evidence
+Server: WildFly 41.0.1.Final (dev profile, H2 ExampleDS), Hibernate ORM 7.4.5.Final
+Target: http://localhost:8080/foodtruck
+
+Logging setup (jboss-cli, while WildFly was running):
+  /subsystem=logging/logger=org.hibernate.SQL:add(level=DEBUG)
+  /subsystem=logging/logger=org.hibernate.orm.jdbc.bind:add(level=TRACE)
+After capture both loggers were removed; the root logger stayed at INFO.
+
+Requests that produced these lines:
+  POST /api/orders {"customerName":"SQL Log Demo","items":[{"itemId":1,"quantity":2}]}
+    -> response body: {"customerName":"SQL Log Demo","id":1,"items":[{"itemName":"Classic Burger","lineTotal":17.00,"quantity":2,"unitPrice":8.50}],"pickupNumber":"P-0001","status":"RECEIVED","totalAmount":17.00,"version":0}
+  POST /login as chef -> HTTP 302 (session cookie needed for the protected PATCH)
+  PATCH /api/orders/1/status {"status":"PREPARING","version":0}
+    -> HTTP 200, status PREPARING, version 1
+
+The lines below are copied from C:\wildfly-41\standalone\log\server.log
+between 20:22:16 and 20:22:32 on 2026-12-26. The dev profile sets
+hibernate.show_sql=true, so the same SQL also appears as [stdout] lines;
+those duplicate lines and unrelated log lines are omitted. Each block is
+verbatim: the DEBUG [org.hibernate.SQL] statement followed by its
+TRACE [org.hibernate.orm.jdbc.bind] parameter values.
+
+# POST /api/orders: CartService.addItem loads menu_item by id (bound itemId = 1)
+2026-12-26 20:22:16,071 DEBUG [org.hibernate.SQL] (default task-2) 
+    select
+        mi1_0.id,
+        mi1_0.available,
+        mi1_0.category_id,
+        mi1_0.description,
+        mi1_0.name,
+        mi1_0.price 
+    from
+        menu_item mi1_0 
+    where
+        mi1_0.id=?
+2026-12-26 20:22:16,269 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:BIGINT) <- [1]
+
+# POST /api/orders: OrderService.placeOrder loads the same menu_item again to snapshot its current price and availability
+2026-12-26 20:22:16,377 DEBUG [org.hibernate.SQL] (default task-2) 
+    select
+        mi1_0.id,
+        mi1_0.available,
+        mi1_0.category_id,
+        mi1_0.description,
+        mi1_0.name,
+        mi1_0.price 
+    from
+        menu_item mi1_0 
+    where
+        mi1_0.id=?
+2026-12-26 20:22:16,641 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:BIGINT) <- [1]
+
+# POST /api/orders: insert into orders (customer_name=SQL Log Demo, pickup_number=P-0001, status=RECEIVED, total_amount=17.00, version=0)
+2026-12-26 20:22:16,986 DEBUG [org.hibernate.SQL] (default task-2) 
+    insert 
+    into
+        orders
+        (created_at, customer_name, pickup_number, status, total_amount, updated_at, version, id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?, default)
+2026-12-26 20:22:17,085 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:TIMESTAMP) <- [2026-12-26T20:22:16.833199200]
+2026-12-26 20:22:17,096 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (2:VARCHAR) <- [SQL Log Demo]
+2026-12-26 20:22:17,096 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (3:VARCHAR) <- [P-0001]
+2026-12-26 20:22:17,096 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (4:ENUM) <- [RECEIVED]
+2026-12-26 20:22:17,096 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (5:NUMERIC) <- [17.00]
+2026-12-26 20:22:17,096 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (6:TIMESTAMP) <- [2026-12-26T20:22:16.833199200]
+2026-12-26 20:22:17,099 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (7:BIGINT) <- [0]
+
+# POST /api/orders: insert into order_item (snapshot item_name=Classic Burger, unit_price=8.50, quantity=2, line_total=17.00)
+2026-12-26 20:22:17,167 DEBUG [org.hibernate.SQL] (default task-2) 
+    insert 
+    into
+        order_item
+        (item_name, line_total, menu_item_id, order_id, quantity, unit_price, id) 
+    values
+        (?, ?, ?, ?, ?, ?, default)
+2026-12-26 20:22:17,339 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:VARCHAR) <- [Classic Burger]
+2026-12-26 20:22:17,339 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (2:NUMERIC) <- [17.00]
+2026-12-26 20:22:17,339 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (3:BIGINT) <- [1]
+2026-12-26 20:22:17,339 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (4:BIGINT) <- [1]
+2026-12-26 20:22:17,339 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (5:INTEGER) <- [2]
+2026-12-26 20:22:17,340 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (6:NUMERIC) <- [8.50]
+
+# POST /login before PATCH: user lookup by username (bound username = chef)
+2026-12-26 20:22:22,902 DEBUG [org.hibernate.SQL] (default task-2) 
+    select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.password_hash,
+        u1_0.role,
+        u1_0.username 
+    from
+        users u1_0 
+    where
+        u1_0.username=?
+2026-12-26 20:22:23,011 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:VARCHAR) <- [chef]
+
+# PATCH /api/orders/1/status: OrderService.changeStatus loads order 1 with its items (bound id = 1)
+2026-12-26 20:22:31,759 DEBUG [org.hibernate.SQL] (default task-2) 
+    select
+        distinct o1_0.id,
+        o1_0.created_at,
+        o1_0.customer_name,
+        i1_0.order_id,
+        i1_0.id,
+        i1_0.item_name,
+        i1_0.line_total,
+        i1_0.menu_item_id,
+        i1_0.quantity,
+        i1_0.unit_price,
+        o1_0.pickup_number,
+        o1_0.status,
+        o1_0.total_amount,
+        o1_0.updated_at,
+        o1_0.version 
+    from
+        orders o1_0 
+    left join
+        order_item i1_0 
+            on o1_0.id=i1_0.order_id 
+    where
+        o1_0.id=? 
+    order by
+        i1_0.id
+2026-12-26 20:22:31,958 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:BIGINT) <- [1]
+
+# PATCH /api/orders/1/status: optimistic-lock UPDATE ... WHERE id=? AND version=? (status=PREPARING, version=1, id=1, expected version=0)
+2026-12-26 20:22:32,036 DEBUG [org.hibernate.SQL] (default task-2) 
+    update
+        orders 
+    set
+        created_at=?,
+        customer_name=?,
+        pickup_number=?,
+        status=?,
+        total_amount=?,
+        updated_at=?,
+        version=? 
+    where
+        id=? 
+        and version=?
+2026-12-26 20:22:32,296 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (1:TIMESTAMP) <- [2026-12-26T20:22:16.833199]
+2026-12-26 20:22:32,296 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (2:VARCHAR) <- [SQL Log Demo]
+2026-12-26 20:22:32,296 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (3:VARCHAR) <- [P-0001]
+2026-12-26 20:22:32,296 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (4:ENUM) <- [PREPARING]
+2026-12-26 20:22:32,297 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (5:NUMERIC) <- [17.00]
+2026-12-26 20:22:32,297 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (6:TIMESTAMP) <- [2026-12-26T20:22:31.985020700]
+2026-12-26 20:22:32,297 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (7:BIGINT) <- [1]
+2026-12-26 20:22:32,297 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (8:BIGINT) <- [1]
+2026-12-26 20:22:32,297 TRACE [org.hibernate.orm.jdbc.bind] (default task-2) binding parameter (9:BIGINT) <- [0]
+
