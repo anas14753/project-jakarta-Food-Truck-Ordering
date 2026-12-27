@@ -147,3 +147,35 @@ GET /kitchen -> 200
 PostgreSQL container stopped with `docker compose stop`; named volume
 projectjeejakarta_foodtruck_pgdata retained. WildFly is running the dev (H2) WAR
 on 127.0.0.1:8080.
+
+11. Staff password rotation test (2026-12-26, branch step-12-evidence)
+-----------------------------------------------------------------------
+Environment: Docker PostgreSQL 16.4 (container foodtruck-postgres, healthy on
+127.0.0.1:5432), WildFly 41.0.1.Final running the prod WAR with
+FoodTruckPostgresDS. No real/production password or hash was saved or committed.
+
+Baseline (seeded demo hash restored first with the same SQL template):
+  BEGIN / UPDATE 1 / COMMIT
+  POST /login chef / kitchen123 -> 302 http://localhost:8080/foodtruck/kitchen
+  GET /kitchen with that session -> 200
+
+Temporary new hash (random temporary password held only in a process env var):
+  generated hash: prefix $2a$12$, length 60, cost12=True
+  SQL template: BEGIN; UPDATE users SET password_hash = :'new_hash'
+                WHERE username = :'username'; COMMIT;
+  psql output: BEGIN / UPDATE 1 / COMMIT
+  SELECT check: $2a$12$ len=60
+
+Verification after the update:
+  POST /login with old password -> HTTP 200 (no redirect); body contained:
+    <p class="message error" role="alert">Invalid username or password.</p>
+  POST /login with new password -> HTTP 302 http://localhost:8080/foodtruck/kitchen
+  GET /kitchen with the new session -> HTTP 200
+
+Cleanup / restore:
+  seeded demo hash restored with the same SQL template -> BEGIN / UPDATE 1 / COMMIT
+  POST /login chef / kitchen123 -> 302 http://localhost:8080/foodtruck/kitchen
+  GET /kitchen with restored demo session -> HTTP 200
+  temporary password environment variable removed; temporary SQL file kept outside repo.
+
+This test is also summarized in PRODUCTION_CHECKLIST.md section 3, step 7 and row 9.
